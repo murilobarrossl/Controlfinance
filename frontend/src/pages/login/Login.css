@@ -69,8 +69,7 @@
 }
 
 .login__back:focus-visible,
-.login__link:focus-visible,
-.login__mode-toggle:focus-visible {
+.login__link:focus-visible {
   outline: 2px solid var(--color-accent);
   outline-offset: 2px;
 }
@@ -245,22 +244,15 @@
   text-align: center;
 }
 
-.login__mode-toggle {
-  display: flex;
-  align-items: center;
-  justify-content: center;
+.login__mode-toggle.btn {
+  width: 100%;
   min-height: 48px;
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-pill);
   color: var(--color-text-primary);
-  font-size: 0.9rem;
-  text-decoration: none;
-  transition: background-color 0.15s ease, border-color 0.15s ease;
+  border-color: var(--color-border-strong);
 }
 
-.login__mode-toggle:hover {
+.login__mode-toggle.btn:active {
   background-color: var(--color-surface-hover);
-  border-color: var(--color-text-tertiary);
 }
 
 .login__highlights {
@@ -331,18 +323,4 @@
       url("../../assets/images/hero-bg-mobile.webp") type("image/webp")
     );
   }
-}
-
-@media (max-width: 44em) {
-  .login { min-height: 100svh; align-content: start; }
-  .login__intro { padding: .35rem var(--gutter); background: var(--color-bg); border-bottom: 1px solid var(--color-border); }
-  .login__intro::before { display: none; }
-  .login__panel { padding: 1.35rem var(--gutter) 2rem; }
-  .login__card { gap: 1rem; }
-  .login__methods { display: flex; border-bottom: 1px solid var(--color-border); }
-  .login__methods a { flex: 1; display: grid; place-items: center; min-height: 44px; font-size: .92rem; text-decoration: none; color: var(--color-text-secondary); border-bottom: 2px solid transparent; }
-  .login__methods [aria-current] { color: white; border-color: var(--color-accent); }
-  .login__fields { gap: .85rem; }
-  .login__input { background: var(--color-surface); }
-  .login__highlights { padding: .35rem 0; border: 0; }
 }

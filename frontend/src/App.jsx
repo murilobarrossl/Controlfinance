@@ -60,8 +60,8 @@ function AppRoutes() {
       <Suspense fallback={<PageLoading />}>
         <Routes>
           <Route path="/" element={<HomePage />} />
-          <Route path="/loginemail" element={<LoginPage mode="email" />} />
-          <Route path="/logincpf-cnpj" element={<LoginPage mode="cpf" />} />
+          <Route path="/loginemail" element={<LoginPage key="email" mode="email" />} />
+          <Route path="/logincpf-cnpj" element={<LoginPage key="cpf" mode="cpf" />} />
           <Route path="/register" element={<RegisterPage />} />
           <Route
             path="/conectar-banco"

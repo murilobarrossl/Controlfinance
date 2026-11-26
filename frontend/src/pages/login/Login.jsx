@@ -1,5 +1,4 @@
 import usePhoneLayout from "../../hooks/usePhoneLayout.js";
-import { MobileDisclosure } from "../../components/ui/MobileViews/MobileViews.jsx";
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import Button from "../../components/ui/Button/Button.jsx";
@@ -11,12 +10,22 @@ import { useAuth } from "../../context/AuthContext.jsx";
 import { applyMask, CNPJ_MASK, getCpfCnpjMask } from "../../utils/masks.js";
 import logo from "../../assets/images/cflogobranco.svg";
 import "./Login.css";
+import "../../styles/auth-mobile.css";
 import usePageTitle from "../../hooks/usePageTitle.js";
 
 const DESTAQUES = [
   { Icon: ShieldIcon, texto: "Valores e extratos guardados de forma cifrada" },
   { Icon: SyncIcon, texto: "Sincronização via Open Finance" },
 ];
+
+function VoltarIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75"
+      strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M15 6l-6 6 6 6" />
+    </svg>
+  );
+}
 
 export default function LoginPage({ mode = "email" }) {
   usePageTitle("Entrar");
@@ -100,15 +109,25 @@ export default function LoginPage({ mode = "email" }) {
   }
 
   return (
-    <div className="login">
-      <aside className="login__intro">
-        <div className="login__top">
-          <Link to="/" className="login__back">
-            <span aria-hidden="true">‹</span>
-            <img src={logo} alt="" className="login__logo" />
-            Voltar
-          </Link>
-        </div>
+    <div className="login auth">
+      <aside className="login__intro auth-bar">
+        {phone ? (
+          <div className="auth-top">
+            <Link to="/" className="auth-back">
+              <VoltarIcon />
+              Voltar
+            </Link>
+            <img src={logo} alt="Control Finance" className="auth-brand" />
+          </div>
+        ) : (
+          <div className="login__top">
+            <Link to="/" className="login__back">
+              <span aria-hidden="true">‹</span>
+              <img src={logo} alt="" className="login__logo" />
+              Voltar
+            </Link>
+          </div>
+        )}
 
         {!phone && <div className="login__intro-body">
           <h1 className="login__title">
@@ -117,26 +136,22 @@ export default function LoginPage({ mode = "email" }) {
         </div>}
       </aside>
 
-      <main className="login__panel">
-        <form className="login__card" onSubmit={handleSubmit} aria-busy={submitting}>
-          <div className="login__card-head">
-            <FormTitle className="login__card-title">Entrar na conta</FormTitle>
+      <main className="login__panel auth-main">
+        <form className="login__card auth-form" onSubmit={handleSubmit} aria-busy={submitting}>
+          <div className="login__card-head auth-head">
+            <FormTitle className="login__card-title auth-title">Entrar na conta</FormTitle>
 
-            <p className="login__card-subtitle">
+            <p className="login__card-subtitle auth-subtitle">
               Não tem conta?{" "}
-              <Link to="/register" className="login__link">
+              <Link to="/register" className="login__link auth-link">
                 Cadastre-se agora
               </Link>
             </p>
           </div>
 
-          {phone && <nav className="login__methods" aria-label="Identificação para entrar">
-            <Link to="/loginemail" aria-current={!isCpf ? "page" : undefined}>E-mail</Link>
-            <Link to="/logincpf-cnpj" aria-current={isCpf ? "page" : undefined}>CPF/CNPJ</Link>
-          </nav>}
-          <div className="login__fields">
-            <label className="login__field">
-              <span className="login__field-label">
+          <div className="login__fields auth-fields">
+            <label className="login__field auth-field">
+              <span className="login__field-label auth-label">
                 {identifierConfig.label}
               </span>
 
@@ -147,9 +162,13 @@ export default function LoginPage({ mode = "email" }) {
                 type={identifierConfig.type}
                 value={identifier}
                 onChange={handleIdentifierChange}
-                className="login__input"
+                className="login__input auth-input"
                 placeholder={identifierConfig.placeholder}
                 autoComplete={isCpf ? "username" : "email"}
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
+                enterKeyHint="next"
                 inputMode={isCpf ? "numeric" : "email"}
                 maxLength={isCpf ? CNPJ_MASK.length : undefined}
                 aria-invalid={error ? true : undefined}
@@ -161,22 +180,23 @@ export default function LoginPage({ mode = "email" }) {
             <label className="login__field">
               <span className="login__field-label">Senha</span>
 
-              <div className="login__password-wrapper">
+              <div className="login__password-wrapper auth-password">
                 <input
                   id="login-password"
                   name="password"
                   type={showPassword ? "text" : "password"}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  className="login__input login__input--password"
-                    autoComplete="current-password"
+                  className="login__input login__input--password auth-input"
+                  autoComplete="current-password"
+                  enterKeyHint="go"
                   aria-invalid={error ? true : undefined}
                   aria-describedby={error ? "login-error" : undefined}
                   required
                 />
                 <button
                   type="button"
-                  className="login__password-toggle"
+                  className="login__password-toggle auth-visibility"
                   onClick={() => setShowPassword((prev) => !prev)}
                   aria-label={showPassword ? "Ocultar senha" : "Mostrar senha"}
                   aria-pressed={showPassword}
@@ -187,9 +207,9 @@ export default function LoginPage({ mode = "email" }) {
             </label>
           </div>
 
-          <div className="login__actions">
+          <div className="login__actions auth-actions">
             {error && (
-              <p key={errorAttempt} id="login-error" className="login__error" role="alert">
+              <p key={errorAttempt} id="login-error" className="login__error auth-error" role="alert">
                 {error}
               </p>
             )}
@@ -199,32 +219,34 @@ export default function LoginPage({ mode = "email" }) {
               type="submit"
               variant="primary"
               size="md"
-              className="login__submit"
+              className="login__submit auth-submit"
               disabled={submitting}
             >
               {submitting ? "Entrando..." : "Entrar"}
             </Button>
 
-            {!phone && <Link
+            <Button
+              as={Link}
               to={isCpf ? "/loginemail" : "/logincpf-cnpj"}
-              className="login__mode-toggle"
+              variant="outline"
+              size="md"
+              className="login__mode-toggle auth-alt"
             >
               {isCpf ? "Entrar com e-mail" : "Entrar com CPF/CNPJ"}
-            </Link>}
+            </Button>
+
           </div>
 
-          <MobileDisclosure label="Segurança da conta">
-            <ul className="login__highlights">
-              {DESTAQUES.map(({ Icon, texto }) => (
-                <li key={texto} className="login__highlight">
-                  <span className="login__highlight-icon" aria-hidden="true">
-                    <Icon />
-                  </span>
-                  {texto}
-                </li>
-              ))}
-            </ul>
-          </MobileDisclosure>
+          <ul className="login__highlights auth-assurance">
+            {DESTAQUES.map(({ Icon, texto }) => (
+              <li key={texto} className="login__highlight">
+                <span className="login__highlight-icon" aria-hidden="true">
+                  <Icon />
+                </span>
+                {texto}
+              </li>
+            ))}
+          </ul>
         </form>
       </main>
     </div>
