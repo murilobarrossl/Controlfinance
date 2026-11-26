@@ -8,8 +8,9 @@ public interface IPolpEventHandler
     Task HandleAsync(PolpInboxEvent evt, CancellationToken ct);
 }
 
-// Um evento por vez por instância: o rate limit da Polp é global para o app (240 req/min), então
-// paralelizar aqui só trocaria eventos processados por 429.
+// Um evento por vez por faixa e por instância: quem controla o ritmo de chamadas à Polp é o
+// PolpRequestBudget, compartilhado entre instâncias. A faixa interativa (reconhecer consentimentos,
+// uma consulta curta) existe para nunca esperar atrás de um backfill longo da faixa Bulk.
 public sealed class PolpInboxWorker(
     IServiceScopeFactory scopes,
     TimeProvider clock,
@@ -30,15 +31,19 @@ public sealed class PolpInboxWorker(
 
     public static TimeSpan RetryDelay(int attempts) => RetryDelays[Math.Clamp(attempts, 1, RetryDelays.Length) - 1];
 
-    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    protected override Task ExecuteAsync(CancellationToken stoppingToken) =>
+        Task.WhenAll(RunLaneAsync(PolpInboxLane.Bulk, stoppingToken), RunLaneAsync(PolpInboxLane.Interactive, stoppingToken));
+
+    private async Task RunLaneAsync(PolpInboxLane lane, CancellationToken stoppingToken)
     {
+        await Task.Yield();
         var consecutiveFailures = 0;
         while (!stoppingToken.IsCancellationRequested)
         {
             TimeSpan? delay = null;
             try
             {
-                if (!await ProcessNextAsync(stoppingToken)) delay = PollInterval;
+                if (!await ProcessNextAsync(stoppingToken, lane)) delay = PollInterval;
                 consecutiveFailures = 0;
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
@@ -62,15 +67,29 @@ public sealed class PolpInboxWorker(
     }
 
     /// <summary>Processa no máximo um evento. Devolve false se não havia nenhum disponível.</summary>
-    public async Task<bool> ProcessNextAsync(CancellationToken stoppingToken)
+    public async Task<bool> ProcessNextAsync(CancellationToken stoppingToken, PolpInboxLane? lane = null)
     {
         ClaimedPolpEvent? claim;
         using (var scope = scopes.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-            claim = (await PolpInboxStore.ClaimAsync(db, PolpInboxTime.Now(clock), Lease, 1, MaxAttempts, stoppingToken)).FirstOrDefault();
+            if (lane != PolpInboxLane.Bulk)
+            {
+                // Roda antes de cada claim e logo que o worker sobe: a verificação vencida (e o código de IP dela)
+                // não espera a limpeza diária. Falhar aqui não impede o processamento da fila.
+                try
+                {
+                    PolpCheckMetrics.Finished("expired", await PolpInboxStore.ExpireInteractiveAsync(db, PolpInboxTime.Now(clock), stoppingToken));
+                }
+                catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
+                {
+                    PolpCheckMetrics.ControlError("cleanup", ex, logger);
+                }
+            }
+            claim = (await PolpInboxStore.ClaimAsync(db, PolpInboxTime.Now(clock), Lease, 1, MaxAttempts, stoppingToken, lane)).FirstOrDefault();
         }
         if (claim is null) return false;
+        if (IsInteractiveCheck(claim) && !claim.Dead) PolpCheckMetrics.Waited(PolpInboxTime.Now(clock) - claim.ReceivedAt);
 
         if (claim.Dead)
         {
@@ -86,6 +105,7 @@ public sealed class PolpInboxWorker(
         try
         {
             using var scope = scopes.CreateScope();
+            using var callClass = PolpCallContext.Use(CallClassFor(claim.Event.Priority), singleAttempt: IsInteractiveCheck(claim));
             var handler = scope.ServiceProvider.GetRequiredService<IPolpEventHandler>();
             await handler.HandleAsync(claim.Event, stoppingToken);
         }
@@ -121,10 +141,15 @@ public sealed class PolpInboxWorker(
         {
             var outcome = await PolpInboxStore.CompleteAsync(db, claim, lockedUntil, now, ct);
             owned = outcome != PolpInboxCompletion.LeaseLost;
+            if (IsInteractiveCheck(claim)) PolpCheckMetrics.Finished("done");
         }
         else if (failure is OperationCanceledException && stoppingToken.IsCancellationRequested)
         {
             owned = await PolpInboxStore.ReleaseAsync(db, claim, lockedUntil, now, ct);
+        }
+        else if (IsInteractiveCheck(claim))
+        {
+            owned = await FinishCheckAsync(db, claim, lockedUntil, failure, now);
         }
         else
         {
@@ -179,6 +204,54 @@ public sealed class PolpInboxWorker(
             return lockedUntil;
         }
     }
+
+    private static bool IsInteractiveCheck(ClaimedPolpEvent claim) => claim.Event.Event == PolpInternalEvents.ConsentStatus;
+
+    // Verificação interativa: esperar vaga no orçamento ou o circuito fechar não gasta tentativa; só falha
+    // transitória repete, até PolpConsentStatusRequests.MaxAttempts no total, respeitando o intervalo mínimo
+    // por consentimento; nada roda depois de ExpiresAt.
+    private async Task<bool> FinishCheckAsync(AppDbContext db, ClaimedPolpEvent claim, DateTime lockedUntil, Exception failure, DateTime now)
+    {
+        var ct = CancellationToken.None;
+        DateTime? deferUntil = failure switch
+        {
+            PolpCircuitOpenException open => open.RetryAt,
+            PolpRateLimitedException { RequestWasSent: false } capacity => capacity.RetryAt,
+            _ => null
+        };
+        var error = Describe(failure);
+
+        if (deferUntil is { } until)
+        {
+            var next = until > now ? until : now + TimeSpan.FromSeconds(1);
+            if (claim.ExpiresAt is { } expires && next >= expires)
+            {
+                PolpCheckMetrics.Finished("expired");
+                return await PolpInboxStore.DeadAsync(db, claim, lockedUntil, claim.Attempts, now, PolpConsentStatusRequests.ExpiredError, ct);
+            }
+            PolpCheckMetrics.Finished("deferred");
+            return await PolpInboxStore.RetryAsync(db, claim, lockedUntil, claim.Attempts, next, error, ct);
+        }
+
+        var attempts = claim.Attempts + 1;
+        var retryAt = now + PolpConsentStatusRequests.MinInterval;
+        if (failure is PolpRateLimitedException limited && limited.RetryAt > retryAt) retryAt = limited.RetryAt;
+        if (IsPermanent(failure) || attempts >= PolpConsentStatusRequests.MaxAttempts
+            || (claim.ExpiresAt is { } validUntil && retryAt >= validUntil))
+        {
+            PolpCheckMetrics.Finished("failed");
+            logger.LogWarning("Verificação {EventId} de consentimento encerrada após {Attempts} tentativa(s): {Error}", claim.Id, attempts, error);
+            return await PolpInboxStore.DeadAsync(db, claim, lockedUntil, attempts, now, error, ct);
+        }
+        return await PolpInboxStore.RetryAsync(db, claim, lockedUntil, attempts, retryAt, error, ct);
+    }
+
+    public static PolpCallClass CallClassFor(PolpInboxPriority priority) => priority switch
+    {
+        PolpInboxPriority.Interactive => PolpCallClass.Interactive,
+        PolpInboxPriority.High => PolpCallClass.Sync,
+        _ => PolpCallClass.Maintenance
+    };
 
     public static bool IsPermanent(Exception ex) =>
         ex is PolpPermanentException

@@ -1,6 +1,9 @@
+import usePageView from "../../../hooks/usePageView.js";
+import usePhoneLayout from "../../../hooks/usePhoneLayout.js";
+import { ViewSelector } from "../../../components/ui/MobileViews/MobileViews.jsx";
 import { financialTone, transactionTone } from "../../../utils/financialTone.js";
 import { useEffect, useMemo, useState } from "react";
-import { useSearchParams } from "react-router";
+import { useLocation, useSearchParams } from "react-router";
 import { getTransactionAggregates } from "../../../api/transactions.js";
 import { isAbortError } from "../../../api/client.js";
 import { useAuth } from "../../../context/AuthContext.jsx";
@@ -38,6 +41,10 @@ function closingSentence(totalIncome, totalExpense) {
 export default function ReceitasDespesas() {
   const { user } = useAuth();
   const business = isBusinessHolder(user);
+  const phone = usePhoneLayout();
+  const [savedView, setView] = usePageView("cashView", business ? "Caixa" : "Despesas");
+  const options = business ? ["Caixa", "Receitas", "Despesas", "Análise"] : ["Despesas", "Receitas"];
+  const view = options.includes(savedView) ? savedView : options[0];
   usePageTitle(business ? "Fluxo de Caixa" : "Receitas e despesas");
   const { scopeKey, scopeQuery, dataRefreshKey, accountsStatus } = useAccount();
   const [aggregateResult, setAggregateResult] = useState(null);
@@ -45,6 +52,7 @@ export default function ReceitasDespesas() {
   const [expandedIncome, setExpandedIncome] = useState(() => new Set());
   const [expandedExpense, setExpandedExpense] = useState(() => new Set());
 
+  const location = useLocation();
   const [params, setParams] = useSearchParams();
   const period = useMonthPeriod(params.get("mes"), params.get("periodo"));
   const current = useMemo(() => business ? PERIODS.day.current(offset) : { range: period.range }, [business, offset, period.range]);
@@ -58,7 +66,7 @@ export default function ReceitasDespesas() {
 
   function changePeriod(key, mode) {
     const next = periodParams(params, key, mode);
-    setParams(next, { replace: true });
+    setParams(next, { replace: true, state: location.state });
   }
 
   useEffect(() => {
@@ -151,7 +159,8 @@ export default function ReceitasDespesas() {
       <p className="receitas-despesas__error" role="alert">{error}</p>
     </div>
   );
-  if (accountsStatus === "ready" && !scopeKey) return <NoBankAccount />;
+  if (accountsStatus === "ready" && !scopeKey)
+    return <NoBankAccount title={business ? "Fluxo de Caixa" : "Receitas e despesas"} subject={business ? "cashflow" : "movements"} />;
 
   const leftover = roundMoney(totalIncome - totalExpense);
   const periodQuery = { ...scopeQuery, ...current.range, refresh: dataRefreshKey };
@@ -160,8 +169,9 @@ export default function ReceitasDespesas() {
     <div className="receitas-despesas">
       {heading}
 
+      {phone && <ViewSelector label={business ? "Consultar fluxo de caixa" : "Consultar movimentações"} options={options} value={view} onChange={setView} />}
       {business && accountsStatus === "ready" && (
-        <CashClosingPanel
+        <CashClosingPanel hidden={phone && view !== "Caixa"}
           date={current.range.from}
           scopeQuery={scopeQuery}
           scopeKey={scopeKey}
@@ -170,8 +180,8 @@ export default function ReceitasDespesas() {
         />
       )}
 
-      <div className="receitas-despesas__halves">
-        <section className="receitas-despesas__half" aria-label="Receitas">
+      <div className="receitas-despesas__halves" hidden={phone && view !== "Receitas" && view !== "Despesas"}>
+        <section className="receitas-despesas__half" aria-label="Receitas" hidden={phone && view !== "Receitas"}>
           {business ? (
             <h2 className="rd-half__title">Receitas por categoria</h2>
           ) : (
@@ -198,7 +208,7 @@ export default function ReceitasDespesas() {
           )}
         </section>
 
-        <section className="receitas-despesas__half" aria-label="Despesas">
+        <section className="receitas-despesas__half" aria-label="Despesas" hidden={phone && view !== "Despesas"}>
           {business ? (
             <h2 className="rd-half__title">Despesas por categoria</h2>
           ) : (
@@ -247,7 +257,7 @@ export default function ReceitasDespesas() {
         )}
       </section>}
 
-      {business && accountsStatus === "ready" && <CashAnalysis scopeQuery={scopeQuery} scopeKey={scopeKey} refreshKey={dataRefreshKey} />}
+      {business && accountsStatus === "ready" && <CashAnalysis hidden={phone && view !== "Análise"} scopeQuery={scopeQuery} scopeKey={scopeKey} refreshKey={dataRefreshKey} />}
 
       {!business && <LoanContracts />}
     </div>

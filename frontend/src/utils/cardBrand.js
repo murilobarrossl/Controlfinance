@@ -60,3 +60,18 @@ export function cardPickerOption(card, brand) {
     logo: brand,
   };
 }
+
+export function cardPickerOptions(cards, brandOf) {
+  const options = cards.map((card) => {
+    const option = cardPickerOption(card, brandOf(card));
+    const digits = card.number && String(card.number).replace(/\D/g, "").slice(-4);
+    return { ...option, subtitle: [option.subtitle, digits && `final ${digits}`].filter(Boolean).join(" · ") };
+  });
+  const labels = options.map((o) => o.title + " · " + o.subtitle);
+  options.forEach((option, index) => {
+    if (labels.indexOf(labels[index]) !== labels.lastIndexOf(labels[index])) {
+      option.subtitle += ` · Cartão ${index + 1}`;
+    }
+  });
+  return options;
+}

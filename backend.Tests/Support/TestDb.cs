@@ -39,7 +39,8 @@ public sealed class TestDb : IDisposable
             Name = userName,
             Email = $"{Guid.NewGuid():N}@teste.com",
             DocumentHash = Guid.NewGuid().ToString("N"),
-            PasswordHash = "x"
+            PasswordHash = "x",
+            EmailVerifiedAt = DateTime.UtcNow
         };
         Db.Users.Add(User);
         Db.SaveChanges();

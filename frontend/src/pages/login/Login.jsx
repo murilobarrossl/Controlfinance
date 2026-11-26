@@ -1,3 +1,5 @@
+import usePhoneLayout from "../../hooks/usePhoneLayout.js";
+import { MobileDisclosure } from "../../components/ui/MobileViews/MobileViews.jsx";
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import Button from "../../components/ui/Button/Button.jsx";
@@ -18,6 +20,8 @@ const DESTAQUES = [
 
 export default function LoginPage({ mode = "email" }) {
   usePageTitle("Entrar");
+  const phone = usePhoneLayout();
+  const FormTitle = phone ? "h1" : "h2";
   const navigate = useNavigate();
   const { login: startSession } = useAuth();
   const [identifier, setIdentifier] = useState("");
@@ -106,17 +110,17 @@ export default function LoginPage({ mode = "email" }) {
           </Link>
         </div>
 
-        <div className="login__intro-body">
+        {!phone && <div className="login__intro-body">
           <h1 className="login__title">
             Suas finanças organizadas no seu bolso
           </h1>
-        </div>
+        </div>}
       </aside>
 
       <main className="login__panel">
         <form className="login__card" onSubmit={handleSubmit} aria-busy={submitting}>
           <div className="login__card-head">
-            <h2 className="login__card-title">Entrar na conta</h2>
+            <FormTitle className="login__card-title">Entrar na conta</FormTitle>
 
             <p className="login__card-subtitle">
               Não tem conta?{" "}
@@ -126,6 +130,10 @@ export default function LoginPage({ mode = "email" }) {
             </p>
           </div>
 
+          {phone && <nav className="login__methods" aria-label="Identificação para entrar">
+            <Link to="/loginemail" aria-current={!isCpf ? "page" : undefined}>E-mail</Link>
+            <Link to="/logincpf-cnpj" aria-current={isCpf ? "page" : undefined}>CPF/CNPJ</Link>
+          </nav>}
           <div className="login__fields">
             <label className="login__field">
               <span className="login__field-label">
@@ -197,24 +205,26 @@ export default function LoginPage({ mode = "email" }) {
               {submitting ? "Entrando..." : "Entrar"}
             </Button>
 
-            <Link
+            {!phone && <Link
               to={isCpf ? "/loginemail" : "/logincpf-cnpj"}
               className="login__mode-toggle"
             >
               {isCpf ? "Entrar com e-mail" : "Entrar com CPF/CNPJ"}
-            </Link>
+            </Link>}
           </div>
 
-          <ul className="login__highlights">
-            {DESTAQUES.map(({ Icon, texto }) => (
-              <li key={texto} className="login__highlight">
-                <span className="login__highlight-icon" aria-hidden="true">
-                  <Icon />
-                </span>
-                {texto}
-              </li>
-            ))}
-          </ul>
+          <MobileDisclosure label="Segurança da conta">
+            <ul className="login__highlights">
+              {DESTAQUES.map(({ Icon, texto }) => (
+                <li key={texto} className="login__highlight">
+                  <span className="login__highlight-icon" aria-hidden="true">
+                    <Icon />
+                  </span>
+                  {texto}
+                </li>
+              ))}
+            </ul>
+          </MobileDisclosure>
         </form>
       </main>
     </div>

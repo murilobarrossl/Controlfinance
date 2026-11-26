@@ -122,3 +122,8 @@
     animation: none;
   }
 }
+
+@media (max-width: 44em) {
+  .error-page--embedded, .page-loading--embedded { min-height: 35svh; padding: 1.25rem .5rem; }
+  .error-page__actions { margin-top: 1.25rem; }
+}

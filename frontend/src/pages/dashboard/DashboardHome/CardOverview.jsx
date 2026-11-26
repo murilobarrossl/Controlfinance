@@ -1,3 +1,4 @@
+import { MobileDisclosure } from "../../../components/ui/MobileViews/MobileViews.jsx";
 import { transactionTone } from "../../../utils/financialTone.js";
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
@@ -120,8 +121,10 @@ export default function CardOverview({ card, cardholderName, onOpenCards, refres
             Últimos lançamentos
           </h4>
         </header>
-        <RecentTransactions card={card} refreshKey={refreshKey} />
-        <Link to="/dashboard/cartoes" state={{ cardId: card.id }} className="card-overview__link">
+        <MobileDisclosure label="Últimos lançamentos">
+          <RecentTransactions card={card} refreshKey={refreshKey} />
+        </MobileDisclosure>
+        <Link to="/dashboard/cartoes" state={{ cardId: card.id, openStatement: true }} className="card-overview__link">
           Ver extrato completo
         </Link>
       </section>

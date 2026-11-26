@@ -94,3 +94,63 @@
     );
   }
 }
+
+@media (max-width: 44em) {
+  .hero {
+    min-height: 0;
+    padding: 6rem var(--gutter) 2.5rem;
+    background-position: 62% 30%;
+  }
+
+  .hero__overlay {
+    background:
+      linear-gradient(to bottom, rgb(13 13 13 / 0) 55%, var(--color-bg) 100%),
+      linear-gradient(100deg, rgb(0 0 0 / 0.78) 0%, rgb(0 0 0 / 0.5) 60%, rgb(0 0 0 / 0.25) 100%),
+      linear-gradient(to bottom, rgb(0 0 0 / 0.35), rgb(0 0 0 / 0.1));
+  }
+
+  .hero__content {
+    width: 100%;
+  }
+
+  .hero__title {
+    max-width: 14ch;
+    margin: 0 0 0.75rem;
+    font-size: clamp(2rem, 9vw, 2.5rem);
+    line-height: 1.08;
+    letter-spacing: -0.03em;
+  }
+
+  .hero__subtitle {
+    max-width: 33ch;
+    margin: 0 0 1.5rem;
+    font-size: 1rem;
+    line-height: 1.55;
+    color: var(--color-on-image-muted);
+  }
+
+  .hero__actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.625rem;
+  }
+
+  .hero__actions .btn {
+    min-height: 3.25rem;
+    padding: 0.75rem 1rem;
+    font-size: 0.8125rem;
+    white-space: nowrap;
+  }
+
+  .hero__plans.btn--secondary {
+    background: rgb(255 255 255 / 0.1);
+    border: 1px solid rgb(255 255 255 / 0.14);
+    color: var(--color-on-image);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+  }
+
+  .hero__plans.btn--secondary:active {
+    background: rgb(255 255 255 / 0.16);
+  }
+}

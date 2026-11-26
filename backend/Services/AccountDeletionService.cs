@@ -13,7 +13,16 @@ public class AccountDeletionService(AppDbContext db, PolpDisconnectService disco
         // Começada, a exclusão vai até o fim: parar no meio deixaria consentimentos revogados com a conta
         // ainda existindo.
         var work = CancellationToken.None;
-        var revocation = await disconnectService.RequestProviderDeletionForAccountAsync(userId, work);
+        // Antes da Polp e de qualquer passo destrutivo: a conta deixa de abrir sessão e fica no estado de exclusão
+        // iniciada. Se o processo cair no meio, InactiveAccountService retoma a exclusão e nunca devolve a conta.
+        await db.Users.Where(u => u.Id == userId).ExecuteUpdateAsync(s => s
+            .SetProperty(u => u.IsActive, false)
+            .SetProperty(u => u.TokenVersion, u => u.TokenVersion + 1)
+            .SetProperty(u => u.InactivityDeletionClaimedAt, u => u.InactivityDeletionClaimedAt ?? DateTime.UtcNow)
+            .SetProperty(u => u.InactivityNoticeStage, InactiveAccountService.DeletionStartedStage), work);
+        sessionValidator.Invalidate(userId);
+
+        var revocation =await disconnectService.RequestProviderDeletionForAccountAsync(userId, work);
         int providerPending;
 
         await using (var tx = await db.Database.BeginTransactionAsync(work))

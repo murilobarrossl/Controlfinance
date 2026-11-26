@@ -27,6 +27,12 @@ public sealed class PolpInboxCleanupService(
                 .ExecuteDeleteAsync(ct);
             // Avisos atrasados de recurso removido param bem antes disso (8 tentativas ≈ 1 dia).
             await RemovedPolpResources.PurgeAsync(db, now, ct);
+            var expiredLimit = now - TimeSpan.FromHours(1);
+            await db.PolpApiCooldowns.Where(x => x.RetryAt < expiredLimit).ExecuteDeleteAsync(ct);
+            // Rede de segurança para o código de IP: o caminho normal apaga ao terminar ou expirar; aqui saem
+            // resíduos de qualquer transição interrompida. Só linhas encerradas ou vencidas são tocadas.
+            await PolpInboxStore.ExpireInteractiveAsync(db, now, ct);
+            await PolpInboxStore.ClearFinishedSourceKeysAsync(db, ct);
         }, ct);
         return deleted;
     }
@@ -45,6 +51,7 @@ public sealed class PolpInboxCleanupService(
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
+                PolpCheckMetrics.ControlError("cleanup", ex, null);
                 logger.LogError("Falha na limpeza da inbox da Polp ({ErrorType})", ex.GetType().Name);
             }
 

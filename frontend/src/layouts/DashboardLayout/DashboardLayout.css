@@ -416,7 +416,7 @@
   }
 
   /* Avisos permanecem no fluxo, abaixo da faixa ocupada pela barra. */
-  .dashboard-content > .dashboard-notice {
+  .dashboard-toolbar:has(> :not(.dashboard-toolbar__slot:empty)) + .dashboard-notice {
     margin-top: calc(var(--dash-header-height) + var(--dash-space-lg));
   }
 }
@@ -524,7 +524,8 @@
   min-width: 0;
 }
 
-.dashboard-content .investimentos {
+.dashboard-content > :is(.dashboard-home, .cartoes, .receitas-despesas, .relatorios, .categorias, .investimentos, .biz-module, .privacidade, .bank-empty),
+.dashboard-content > .recurring-expenses-page > .biz-module {
   gap: var(--dash-space-xl);
 }
 
@@ -538,7 +539,7 @@
 
 @media (min-width: 56.3125em) {
   /* Estados sem cabeçalho também precisam ficar abaixo dos seletores. */
-  .dashboard-toolbar ~ :is(.no-bank-account, .receitas-despesas__error, .dashboard-home__error) {
+  .dashboard-toolbar:has(> :not(.dashboard-toolbar__slot:empty)) ~ :is(.receitas-despesas__error, .dashboard-home__error) {
     margin-top: calc(var(--dash-header-height) + var(--dash-space-lg));
   }
 }
@@ -581,4 +582,41 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+@media (max-width: 44em) {
+  .dashboard-layout {
+    --dash-gutter: clamp(1rem, 4.5vw, 1.5rem);
+    --dash-space-lg: 1.125rem;
+    --dash-space-xl: 1.5rem;
+  }
+  .dashboard-nav {
+    position: sticky;
+    top: calc(-44px - .3rem);
+    min-height: 3.25rem;
+    justify-content: space-between;
+    background: var(--color-bg);
+    box-shadow: none;
+  }
+  .dashboard-nav__toggle { display: none; }
+  .dashboard-nav__logo { margin: 0; }
+  .dashboard-nav .nav-user-menu { display: block; min-width: 0; }
+  .dashboard-nav .nav-user-menu__trigger { min-height: 44px; }
+  .dashboard-nav .nav-user-menu__name { max-width: 12ch; overflow: hidden; text-overflow: ellipsis; }
+  .dashboard-content { padding-block: 1rem calc(2rem + env(safe-area-inset-bottom)); }
+  .dashboard-toolbar { margin-bottom: 1rem; justify-content: space-between; gap: .4rem; }
+  .dashboard-nav { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0; padding-top: .3rem; }
+  .dashboard-nav .nav-user-menu { grid-column: 2; grid-row: 1; justify-self: end; }
+  .dashboard-nav .dashboard-nav__tabs {
+    display: flex; grid-column: 1 / -1; grid-row: 2; gap: 1.2rem;
+    min-width: 0; max-width: 100%; overscroll-behavior-x: contain; scrollbar-width: thin;
+  }
+  .dashboard-nav .dashboard-nav__tab { min-height: 44px; flex: none; font-size: .85rem; }
+  .dashboard-toolbar .account-switcher { flex: 1 1 13rem; }
+  .dashboard-toolbar .account-switcher__trigger { max-width: 100%; }
+  .dashboard-content .section-heading__title { font-size: clamp(1.4rem, 5.5vw, 1.7rem); }
+
+}
+@media (prefers-reduced-motion: reduce) {
+  .dashboard-sidebar, .dashboard-sidebar-overlay { transition: none; }
 }

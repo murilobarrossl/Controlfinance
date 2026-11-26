@@ -1,5 +1,7 @@
+import usePhoneLayout from "../../../hooks/usePhoneLayout.js";
+import { ViewSelector } from "../../../components/ui/MobileViews/MobileViews.jsx";
 import { financialTone } from "../../../utils/financialTone.js";
-import { useEffect, useMemo, useRef } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { Link, Navigate, useParams } from "react-router";
 import Skeleton from "../../../components/ui/Skeleton/Skeleton.jsx";
 import { ChevronDownIcon } from "../../../components/ui/icons/FeatureIcons.jsx";
@@ -197,6 +199,10 @@ export default function InvestmentDetail() {
     return { ...normalized, accountNumber: reserved ? accounts.find((account) => account.id === resource.bankAccountId)?.number ?? null : null,
       institution: { ...normalized.institution, name: resource.institution?.institutionName || normalized.institution.name } };
   }, [resource, reserved, connections, connectors, accounts]);
+  const phone = usePhoneLayout();
+  const [view, setView] = useState("Evolução");
+  const detailViews = reserved ? ["Evolução", "Produto"] : ["Evolução", "Movimentos", "Produto"];
+  const currentView = detailViews.includes(view) ? view : "Evolução";
   const primaryField = useMemo(() => {
     if (reserved) return "available_amount";
     const position = resource?.position?.document;
@@ -271,9 +277,10 @@ export default function InvestmentDetail() {
       {notices.map((notice) => <p key={notice} className="inv-page__notice" role="status">{notice}</p>)}
     </section>
 
-    <Evolution dataset={state.history} points={points} item={item} onMore={() => state.more("history")} retry={state.retry} />
-    <ProductFacts item={item} resource={resource} document={document} />
-    {!item.reserved && <Movements dataset={state.movements} onMore={() => state.more("movements")} retry={state.retry} />}
-    <InvestmentDetails item={item} resource={resource} document={document} />
+    {phone && <ViewSelector label="Consultar posição" options={detailViews} value={currentView} onChange={setView} />}
+    {(!phone || currentView === "Evolução") && <Evolution dataset={state.history} points={points} item={item} onMore={() => state.more("history")} retry={state.retry} />}
+    {(!phone || currentView === "Produto") && <ProductFacts item={item} resource={resource} document={document} />}
+    {!item.reserved && (!phone || currentView === "Movimentos") && <Movements dataset={state.movements} onMore={() => state.more("movements")} retry={state.retry} />}
+    {(!phone || currentView === "Produto") && <InvestmentDetails item={item} resource={resource} document={document} />}
   </div>;
 }

@@ -1,3 +1,4 @@
+import usePhoneLayout from "../../../hooks/usePhoneLayout.js";
 import { useMemo } from "react";
 import { AreaChart, Area, CartesianGrid, XAxis, YAxis, Tooltip, ResponsiveContainer } from "recharts";
 import { CHART_COLORS, TOOLTIP_STYLE } from "../../../components/charts/chartTheme.js";
@@ -16,6 +17,7 @@ function ObservationTooltip({ active, payload }) {
   </div>;
 }
 export default function ObservedInvestmentChart({ points, idPrefix }) {
+  const phone = usePhoneLayout();
   const [chartRef, narrow] = useIsNarrow();
   const data = useMemo(() => chartCoordinates(points), [points]);
   const observed = data.filter((point) => point.money);
@@ -43,7 +45,7 @@ export default function ObservedInvestmentChart({ points, idPrefix }) {
           tick={{ fontSize: 12, fill: "var(--color-text-tertiary)" }} minTickGap={narrow ? 40 : 60}
           tickFormatter={single ? () => tickDate(latest.time) : tickDate} padding={{ right: 12 }} />
         <YAxis hide domain={[0, 1000000]} tickCount={4} />
-        <Tooltip content={<ObservationTooltip />} cursor={{ stroke: CHART_COLORS.cursor, strokeWidth: 1 }} />
+        <Tooltip trigger={phone ? "click" : "hover"} content={<ObservationTooltip />} cursor={{ stroke: CHART_COLORS.cursor, strokeWidth: 1 }} />
         <Area type="monotone" dataKey="coordinate" stroke={CHART_COLORS.neutral} strokeWidth={2} fill={`url(#${gradientId})`} connectNulls={false}
           dot={false} activeDot={single ? false : { r: 4 }} isAnimationActive={false} />
       </AreaChart>

@@ -117,7 +117,7 @@ export default function Fornecedores() {
                                 </td>
                                 <td className="registry__muted registry__col--optional">{supplier.documentMasked}</td>
                                 <td className="registry__muted registry__col--optional">{supplier.category || "—"}</td>
-                                <td className="registry__muted">{paymentMethodLabel(supplier)}</td>
+                                <td className="registry__muted" data-label="Forma de pagamento">{paymentMethodLabel(supplier)}</td>
                               </tr>
                             ))}
                   </tbody>

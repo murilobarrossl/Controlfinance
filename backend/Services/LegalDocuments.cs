@@ -9,7 +9,7 @@ namespace ControlFinance.API.Services;
 public static class LegalDocuments
 {
     public const string TermsVersion = "2026-11-20";
-    public const string PrivacyVersion = "2026-11-20";
+    public const string PrivacyVersion = "2026-11-24";
     public const string BankConnectionNoticeVersion = "2026-11-20";
 
     // Mudança que crie tratamento baseado em consentimento (nova finalidade sem outra base legal) não

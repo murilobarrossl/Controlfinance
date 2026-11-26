@@ -1,3 +1,5 @@
+import { MobileDisclosure } from "../../../components/ui/MobileViews/MobileViews.jsx";
+import usePhoneLayout from "../../../hooks/usePhoneLayout.js";
 import { useEffect, useId, useState } from "react";
 import { isAbortError } from "../../../api/client.js";
 import { payeeAccountTypeLabel, pixKeyTypeLabel } from "../../../utils/employees.js";
@@ -12,7 +14,18 @@ export function Field({ label, children, muted = false, tone = "default" }) {
   );
 }
 
-export function Section({ id, title, action, children }) {
+export function Section({ id, title, action, children, collapsible = false }) {
+  const phone = usePhoneLayout();
+  if (phone && collapsible) {
+    return (
+      <MobileDisclosure label={<h2 id={id} className="record-detail__disclosure-title">{title}</h2>}>
+        <div className="record-detail__section">
+          {action && <div className="record-detail__section-actions">{action}</div>}
+          {children}
+        </div>
+      </MobileDisclosure>
+    );
+  }
   return (
     <section className="record-detail__section" aria-labelledby={id}>
       <div className="record-detail__section-head">
@@ -131,7 +144,7 @@ export function PaymentMethodListSection({ id, payee, loadPixKey, onAdd, onEdit,
   const keys = full?.version === version ? full.keys : null;
 
   return (
-    <Section id={id} title="Dados de pagamento" action={<AddButton onClick={onAdd}>Adicionar método de pagamento</AddButton>}>
+    <Section collapsible id={id} title="Dados de pagamento" action={<AddButton onClick={onAdd}>Adicionar método de pagamento</AddButton>}>
       {methods.length === 0 ? (
         <p className="record-detail__empty">Nenhum dado de pagamento.</p>
       ) : (

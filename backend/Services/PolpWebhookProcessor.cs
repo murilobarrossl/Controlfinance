@@ -48,6 +48,15 @@ public class PolpWebhookProcessor(
                 break;
             }
 
+            case PolpInternalEvents.ConsentStatus:
+            {
+                var local = await IntegrationAsync(evt, ct);
+                if (local is null || local.Status != PolpConsentStatusRequests.AwaitingStatus) break;
+                if (await CheckConsentAsync(local, ct))
+                    await PolpConsentStatusRequests.EnqueueAuthorisedAsync(db, inbox, local.PolpIntegrationId, local.Id, ct);
+                break;
+            }
+
             case "accounts":
             case "credit_cards":
             {
@@ -169,6 +178,33 @@ public class PolpWebhookProcessor(
 
             // Financiamentos e eventos desconhecidos: fora do escopo.
         }
+    }
+
+    private async Task<bool> CheckConsentAsync(PolpIntegration local, CancellationToken ct)
+    {
+        var gate = await PolpCheckCircuit.EnterAsync(db, DateTime.UtcNow, ct);
+        bool authorised;
+        try
+        {
+            authorised = await sync.RefreshConsentAsync(local, ct);
+        }
+        catch (Exception ex) when (PolpCheckCircuit.IsOutage(ex, ct))
+        {
+            await PolpCheckCircuit.RecordFailureAsync(db, gate, DateTime.UtcNow, CancellationToken.None, logger);
+            throw;
+        }
+        catch (Exception ex) when (PolpCheckCircuit.IsProviderAnswer(ex))
+        {
+            await PolpCheckCircuit.RecordAvailableAsync(db, CancellationToken.None, logger);
+            throw;
+        }
+        catch
+        {
+            await PolpCheckCircuit.ReleaseProbeAsync(db, gate, CancellationToken.None);
+            throw;
+        }
+        await PolpCheckCircuit.RecordAvailableAsync(db, ct, logger);
+        return authorised;
     }
 
     private async Task EnqueueLoansAsync(PolpIntegration local, CancellationToken ct)

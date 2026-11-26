@@ -147,3 +147,11 @@
     font-size: 0.875rem;
   }
 }
+
+@media (max-width: 44em) {
+  .footer { padding-block: 1.75rem 1rem; }
+  .footer__top { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+  .footer__brand { grid-column: 1 / -1; }
+  .footer__col { min-width: 0; gap: .15rem; }
+  .footer__link { display: inline-flex; align-items: center; min-height: 44px; overflow-wrap: anywhere; }
+}

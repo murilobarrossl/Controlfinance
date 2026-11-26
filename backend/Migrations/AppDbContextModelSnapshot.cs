@@ -1283,12 +1283,35 @@ namespace ControlFinance.API.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
 
+                    b.Property<int>("Attempts")
+                        .HasColumnType("integer");
+
                     b.Property<DateTime>("RetryAt")
                         .HasColumnType("timestamp with time zone");
 
                     b.HasKey("ClientKey");
 
                     b.ToTable("PolpApiCooldowns");
+                });
+
+            modelBuilder.Entity("ControlFinance.API.Models.PolpCircuitState", b =>
+                {
+                    b.Property<string>("Name")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<int>("ConsecutiveFailures")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime?>("OpenUntil")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("ProbeUntil")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Name");
+
+                    b.ToTable("PolpCircuitStates");
                 });
 
             modelBuilder.Entity("ControlFinance.API.Models.PolpIntegration", b =>
@@ -1440,6 +1463,9 @@ namespace ControlFinance.API.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
 
+                    b.Property<DateTime?>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("LastError")
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)");
@@ -1449,6 +1475,10 @@ namespace ControlFinance.API.Migrations
 
                     b.Property<DateTime>("NextAttemptAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("OwnerKey")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
 
                     b.Property<int>("Priority")
                         .HasColumnType("integer");
@@ -1470,6 +1500,10 @@ namespace ControlFinance.API.Migrations
                     b.Property<string>("ResourceId")
                         .HasMaxLength(160)
                         .HasColumnType("character varying(160)");
+
+                    b.Property<string>("SourceKey")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
 
                     b.Property<string>("Status")
                         .IsRequired()
@@ -1926,6 +1960,9 @@ namespace ControlFinance.API.Migrations
                         .IsRequired()
                         .HasMaxLength(150)
                         .HasColumnType("character varying(150)");
+
+                    b.Property<DateTime?>("EmailVerifiedAt")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<DateTime?>("InactivityDeletionAt")
                         .HasColumnType("timestamp with time zone");

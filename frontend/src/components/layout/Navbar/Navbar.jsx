@@ -3,6 +3,7 @@ import { Link } from "react-router";
 import Button from "../../ui/Button/Button.jsx";
 import { MenuIcon, CloseIcon } from "../../ui/icons/FeatureIcons.jsx";
 import logo from "../../../assets/images/cflogobranco.svg";
+import usePhoneLayout from "../../../hooks/usePhoneLayout.js";
 import "./Navbar.css";
 
 const NAV_LINKS = [
@@ -16,6 +17,19 @@ export default function Navbar() {
   const [menuOpen, setMenuOpen] = useState(false);
   const rootRef = useRef(null);
   const toggleRef = useRef(null);
+  const phone = usePhoneLayout();
+
+  const [scrolled, setScrolled] = useState(false);
+
+  useEffect(() => {
+    if (!phone) return undefined;
+    function update() {
+      setScrolled(window.scrollY > 8);
+    }
+    update();
+    window.addEventListener("scroll", update, { passive: true });
+    return () => window.removeEventListener("scroll", update);
+  }, [phone]);
 
   // Quatro links não cabem numa linha só em telas de celular: no mobile eles ficam atrás
   // desse botão, mesmo padrão de fechar ao clicar fora já usado no AccountSwitcher/NavUserMenu.
@@ -23,8 +37,8 @@ export default function Navbar() {
     function handleClickOutside(e) {
       if (rootRef.current && !rootRef.current.contains(e.target)) setMenuOpen(false);
     }
-    document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
+    document.addEventListener("pointerdown", handleClickOutside);
+    return () => document.removeEventListener("pointerdown", handleClickOutside);
   }, []);
 
   useEffect(() => {
@@ -46,7 +60,7 @@ export default function Navbar() {
   }
 
   return (
-    <header className="navbar" ref={rootRef}>
+    <header className={`navbar ${scrolled ? "navbar--scrolled" : ""}`} ref={rootRef}>
       <Link to="/" className="navbar__logo" onClick={handleLogoClick}>
         <img src={logo} alt="Control Finance" />
       </Link>

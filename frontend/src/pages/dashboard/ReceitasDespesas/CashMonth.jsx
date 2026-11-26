@@ -1,5 +1,7 @@
+import usePhoneLayout from "../../../hooks/usePhoneLayout.js";
+import { ViewSelector } from "../../../components/ui/MobileViews/MobileViews.jsx";
 import { useEffect, useMemo, useState } from "react";
-import { Link, Navigate, useNavigate, useParams } from "react-router";
+import { Link, Navigate, useLocation, useNavigate, useParams } from "react-router";
 import { Bar, CartesianGrid, ComposedChart, Line, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { getTransactionAggregates, getTransactionsReport } from "../../../api/transactions.js";
 import { isAbortError } from "../../../api/client.js";
@@ -35,7 +37,7 @@ function splitName(name) {
   return pipe === -1 ? { primary: name, secondary: null } : { primary: name.slice(0, pipe).trim(), secondary: name.slice(pipe + 1).trim() };
 }
 
-function MonthMovements({ month, scopeQuery, scopeKey, refreshKey }) {
+function MonthMovements({ hidden, month, scopeQuery, scopeKey, refreshKey }) {
   const [page, setPage] = useState({ key: "", value: 1 });
   const [result, setResult] = useState(null);
   const baseKey = `${scopeKey}|${refreshKey}|${monthParam(month)}`;
@@ -72,7 +74,7 @@ function MonthMovements({ month, scopeQuery, scopeKey, refreshKey }) {
   const totalPages = data ? Math.max(1, Math.ceil(data.totalCount / PAGE_SIZE)) : null;
 
   return (
-    <section className="cash-month__section" aria-labelledby="cash-month-movements">
+    <section hidden={hidden} className="cash-month__section" aria-labelledby="cash-month-movements">
       <h2 id="cash-month-movements" className="cash-analysis__title">Movimentações</h2>
       {ready?.error ? (
         <p className="receitas-despesas__error">{ready.error}</p>
@@ -114,6 +116,9 @@ function MonthMovements({ month, scopeQuery, scopeKey, refreshKey }) {
 }
 
 export default function CashMonth() {
+  const phone = usePhoneLayout();
+  const { state: origin } = useLocation();
+  const [view, setView] = useState("Movimentações");
   const { month: monthText } = useParams();
   const navigate = useNavigate();
   const month = useMemo(() => parseMonthParam(monthText), [monthText]);
@@ -146,7 +151,7 @@ export default function CashMonth() {
 
   if (!valid) return <Navigate to="/dashboard/fluxo-de-caixa" replace />;
   if (accountsStatus === "error") return <p className="receitas-despesas__error">Não foi possível carregar as contas.</p>;
-  if (accountsStatus === "ready" && !scopeKey) return <NoBankAccount />;
+  if (accountsStatus === "ready" && !scopeKey) return <NoBankAccount title="Fluxo de Caixa" subject="cashflow" />;
 
   const ready = result?.key === key ? result : null;
   const now = ready?.now;
@@ -164,11 +169,11 @@ export default function CashMonth() {
     return { day: String(Number(d.date.slice(8, 10))), date: d.date, Receitas: d.income, Despesas: d.expense, Acumulado: running };
   });
 
-  const goTo = (delta) => navigate(`/dashboard/fluxo-de-caixa/mes/${monthParam(shiftMonth(month, delta))}`);
+  const goTo = (delta) => navigate(`/dashboard/fluxo-de-caixa/mes/${monthParam(shiftMonth(month, delta))}`, { state: origin });
 
   return (
     <div className="receitas-despesas cash-month">
-      <Link to="/dashboard/fluxo-de-caixa" className="cash-month__back">‹ Fluxo de caixa</Link>
+      <Link to="/dashboard/fluxo-de-caixa" state={phone ? { cashView: "Análise", cashAnalysis: origin?.cashAnalysis } : undefined} className="cash-month__back">‹ Fluxo de caixa</Link>
 
       <header className="receitas-despesas__header">
         <SectionHeading title={label} level={1} />
@@ -209,7 +214,8 @@ export default function CashMonth() {
             </dl>
           )}
 
-          <section className="cash-month__section" aria-labelledby="cash-month-evolution">
+          {phone && <ViewSelector label="Consultar mês" options={["Movimentações", "Evolução"]} value={view} onChange={setView} />}
+          {(!phone || view === "Evolução") && <section className="cash-month__section" aria-labelledby="cash-month-evolution">
             <h2 id="cash-month-evolution" className="cash-analysis__title">Evolução no mês</h2>
             <div className="cash-analysis__legend" aria-hidden="true">
               <span className="cash-analysis__key cash-analysis__key--income">Receitas</span>
@@ -220,13 +226,13 @@ export default function CashMonth() {
               {loading ? (
                 <Skeleton width="100%" height="16rem" />
               ) : (
-                <ResponsiveContainer width="100%" height={260}>
+                <ResponsiveContainer width="100%" height={phone ? 192 : 260}>
                   <ComposedChart data={daily} margin={{ top: 8, right: 8, left: 4, bottom: 0 }}>
                     <CartesianGrid stroke={CHART_COLORS.grid} strokeDasharray="3 3" vertical={false} />
                     <XAxis dataKey="day" stroke={CHART_COLORS.axis} tick={{ fontSize: 12 }} tickLine={false} interval="preserveStartEnd" minTickGap={8} />
                     <YAxis stroke={CHART_COLORS.axis} tick={{ fontSize: 12 }} tickFormatter={compactCurrency} width={76} />
                     <ReferenceLine y={0} stroke={CHART_COLORS.cursor} />
-                    <Tooltip
+                    <Tooltip trigger={phone ? "click" : "hover"}
                       formatter={(value) => formatResult(value)}
                       labelFormatter={(_, payload) => (payload?.[0] ? formatDate(payload[0].payload.date) : "")}
                       contentStyle={TOOLTIP_STYLE}
@@ -259,9 +265,9 @@ export default function CashMonth() {
                 </tbody>
               </table>
             )}
-          </section>
+          </section>}
 
-          <MonthMovements month={month} scopeQuery={scopeQuery} scopeKey={scopeKey} refreshKey={dataRefreshKey} />
+          <MonthMovements hidden={phone && view !== "Movimentações"} month={month} scopeQuery={scopeQuery} scopeKey={scopeKey} refreshKey={dataRefreshKey} />
         </>
       )}
     </div>

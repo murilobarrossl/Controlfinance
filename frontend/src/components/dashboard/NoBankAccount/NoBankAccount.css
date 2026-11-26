@@ -1,11 +1,33 @@
-.no-bank-account {
+.bank-empty {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
-  gap: 1rem;
-  color: var(--color-text-secondary);
+  gap: var(--dash-space-xl, 2rem);
 }
 
-.no-bank-account p {
+.bank-empty__card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.bank-empty__title {
   margin: 0;
+  color: var(--color-text-primary);
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.bank-empty__text {
+  margin: 0;
+  max-width: 68ch;
+  color: var(--color-text-secondary);
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+.bank-empty__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 0.5rem;
 }

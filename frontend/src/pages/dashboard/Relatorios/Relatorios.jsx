@@ -1,3 +1,5 @@
+import usePhoneLayout from "../../../hooks/usePhoneLayout.js";
+import { MobileDisclosure } from "../../../components/ui/MobileViews/MobileViews.jsx";
 import { financialTone, transactionTone } from "../../../utils/financialTone.js";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
@@ -79,11 +81,11 @@ const SORT_OPTIONS = [
   { value: "bankAccountName:desc", label: "Conta: Z–A" },
 ];
 
-function CategoryTag({ transaction }) {
+function CategoryTag({ transaction, showLogo }) {
   const name = transaction.categoryName;
   return (
     <span className={`relatorios__category${name ? "" : " relatorios__category--empty"}`}>
-      <MerchantLogo name={transaction.name} isTransfer={transaction.isTransfer} />
+      {showLogo && <MerchantLogo name={transaction.name} isTransfer={transaction.isTransfer} />}
       <span className="relatorios__category-name">{name || "Sem categoria"}</span>
     </span>
   );
@@ -138,6 +140,7 @@ function groupByDate(items, dayTotals) {
 }
 
 export default function Relatorios() {
+  const phone = usePhoneLayout();
   usePageTitle("Relatórios");
   const { effectiveScope, scopeKey, scopeQuery, dataRefreshKey, accountsStatus, bumpDataRefresh } = useAccount();
   const location = useLocation();
@@ -407,7 +410,7 @@ export default function Relatorios() {
   }
 
   if (accountsStatus === "error") return renderFailure("Não foi possível carregar suas contas.", bumpDataRefresh);
-  if (accountsStatus === "ready" && !scopeKey) return <NoBankAccount />;
+  if (accountsStatus === "ready" && !scopeKey) return <NoBankAccount title="Relatórios" subject="reports" />;
   // Falha do extrato fica no lugar da tabela, não da página: o seletor de período continua à mão
   // pra sair de um mês que falhou sem precisar recarregar tudo.
   const reportError = result?.key === requestKey ? result.error : "";
@@ -418,8 +421,6 @@ export default function Relatorios() {
   const expenseFiltered = typeFilter === "Income";
   const totalsNote = [
     hasFilters ? "Somas só dos lançamentos que aparecem com a busca e os filtros atuais." : null,
-    statusFilter === "all" ? "Lançamentos pendentes e atrasados entram nas somas." : null,
-    "Transferências entre suas próprias contas não entram.",
     effectiveScope?.enrichmentPending
       ? "O banco ainda está classificando parte das transações: até terminar, uma transferência entre suas contas pode aparecer como entrada e saída."
       : null,
@@ -480,54 +481,56 @@ export default function Relatorios() {
               className="relatorios__search"
             />
 
-            <div className="relatorios__chip-group" role="group" aria-label="Filtrar por tipo">
-              {[
-                { value: "Income", label: "Receitas" },
-                { value: "Expense", label: "Despesas" },
-              ].map((opt) => (
-                <button
-                  key={opt.value}
-                  type="button"
-                  className={`relatorios__chip ${typeFilter === opt.value ? "relatorios__chip--active" : ""}`}
-                  aria-pressed={typeFilter === opt.value}
-                  onClick={() => handleTypeFilterChange(typeFilter === opt.value ? "all" : opt.value)}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
-
-            <div className="relatorios__chip-group" role="group" aria-label="Filtrar por status">
-              {[
-                { value: "Pending", label: "Pendente" },
-                { value: "Paid", label: "Pago" },
-                { value: "Overdue", label: "Atrasado" },
-              ].map((opt) => (
-                <button
-                  key={opt.value}
-                  type="button"
-                  className={`relatorios__chip ${statusFilter === opt.value ? "relatorios__chip--active" : ""}`}
-                  aria-pressed={statusFilter === opt.value}
-                  onClick={() => handleStatusFilterChange(statusFilter === opt.value ? "all" : opt.value)}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
-
-            <label className="relatorios__sort">
-              <span>Ordenar por</span>
-              <select value={`${sort.key}:${sort.direction}`} onChange={(e) => handleSortSelect(e.target.value)}>
-                {!SORT_OPTIONS.some((o) => o.value === `${sort.key}:${sort.direction}`) && (
-                  <option value={`${sort.key}:${sort.direction}`}>Status</option>
-                )}
-                {SORT_OPTIONS.map((o) => (
-                  <option key={o.value} value={o.value}>
-                    {o.label}
-                  </option>
+            <MobileDisclosure label={["Filtros e ordenação", { Income: "Receitas", Expense: "Despesas" }[typeFilter], STATUS_LABELS[statusFilter]].filter(Boolean).join(" · ")}>
+              <div className="relatorios__chip-group" role="group" aria-label="Filtrar por tipo">
+                {[
+                  { value: "Income", label: "Receitas" },
+                  { value: "Expense", label: "Despesas" },
+                ].map((opt) => (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    className={`relatorios__chip ${typeFilter === opt.value ? "relatorios__chip--active" : ""}`}
+                    aria-pressed={typeFilter === opt.value}
+                    onClick={() => handleTypeFilterChange(typeFilter === opt.value ? "all" : opt.value)}
+                  >
+                    {opt.label}
+                  </button>
                 ))}
-              </select>
-            </label>
+              </div>
+
+              <div className="relatorios__chip-group" role="group" aria-label="Filtrar por status">
+                {[
+                  { value: "Pending", label: "Pendente" },
+                  { value: "Paid", label: "Pago" },
+                  { value: "Overdue", label: "Atrasado" },
+                ].map((opt) => (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    className={`relatorios__chip ${statusFilter === opt.value ? "relatorios__chip--active" : ""}`}
+                    aria-pressed={statusFilter === opt.value}
+                    onClick={() => handleStatusFilterChange(statusFilter === opt.value ? "all" : opt.value)}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+
+              <label className="relatorios__sort">
+                <span>Ordenar por</span>
+                <select value={`${sort.key}:${sort.direction}`} onChange={(e) => handleSortSelect(e.target.value)}>
+                  {!SORT_OPTIONS.some((o) => o.value === `${sort.key}:${sort.direction}`) && (
+                    <option value={`${sort.key}:${sort.direction}`}>Status</option>
+                  )}
+                  {SORT_OPTIONS.map((o) => (
+                    <option key={o.value} value={o.value}>
+                      {o.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </MobileDisclosure>
           </div>
 
           <div className="relatorios__totals">
@@ -565,7 +568,7 @@ export default function Relatorios() {
                 )}
               </div>
             </div>
-            <p className="relatorios__totals-note">{totalsNote}</p>
+            {totalsNote && <p className="relatorios__totals-note">{totalsNote}</p>}
           </div>
 
           <div className="relatorios__table-wrapper">
@@ -695,6 +698,7 @@ export default function Relatorios() {
                                 aria-label={`Ver detalhes de ${primary}`}
                                 onClick={rememberView}
                               />
+                              {phone && <MerchantLogo name={t.name} isTransfer={t.isTransfer} />}
                               <span className="relatorios__description-primary">
                                 {renderNameWithTrigger(t, primary)}
                                 {t.isTransfer && (
@@ -737,7 +741,7 @@ export default function Relatorios() {
                               ))}
                             </select>
                           ) : (
-                            <CategoryTag transaction={t} />
+                            <CategoryTag transaction={t} showLogo={!phone} />
                           )}
                         </td>
                         <td

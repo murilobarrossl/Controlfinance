@@ -20,8 +20,21 @@ public class ConfigSecretsTests
             ["Polp:ClientSecret"] = polpEnabled ? "client-secret" : "SEU_CLIENT_SECRET",
             ["Polp:WebhookToken"] = TestEncryption.RandomSecret(),
             ["Polp:WebhookSigningSecret"] = TestEncryption.RandomSecret(),
+            ["ForwardedHeaders:NoProxy"] = "true",
         };
         return new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
+    }
+
+    [Fact]
+    public void Fora_de_Development_exige_escolha_explicita_de_proxy()
+    {
+        var settings = Config("https://api.polp.com.br/api/v2").AsEnumerable().Where(kv => kv.Key != "ForwardedHeaders:NoProxy")
+            .ToDictionary(kv => kv.Key, kv => kv.Value);
+        var config = new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
+
+        var error = Assert.Single(ConfigSecrets.Validate(config, isDevelopment: false));
+        Assert.Contains("ForwardedHeaders", error);
+        Assert.Empty(ConfigSecrets.Validate(config, isDevelopment: true));
     }
 
     [Fact]

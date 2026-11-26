@@ -317,13 +317,44 @@ public class PolpControllerInboxTests
         var (controller, polp) = Build(h);
         polp.Consent = Consent(integration.PolpIntegrationId, "AUTHORISED");
 
-        var json = Json(await controller.GetIntegrationStatus(integration.Id, default));
+        var json = Json(await controller.ResumeAuthorization(integration.Id, default));
 
         Assert.Equal("syncing", json.GetProperty("status").GetString());
         var row = Assert.Single(h.Rows(), e => e.Event == PolpInternalEvents.Backfill);
         Assert.Contains(h.Rows(), e => e.Event == PolpInternalEvents.InvestmentDiscovery && e.ResourceId == integration.Id.ToString("D"));
         Assert.Equal(PolpInternalEvents.Backfill, row.Event);
         Assert.Equal(integration.PolpIntegrationId.ToString("D"), row.ResourceId);
+    }
+
+    [Fact]
+    public async Task Status_le_so_o_banco_local_e_nao_chama_a_Polp()
+    {
+        using var h = new InboxHarness();
+        var integration = AddIntegration(h, "AWAITING_AUTHORIZATION", synced: false, updatedAt: DateTime.UtcNow.AddMinutes(-1));
+        var (controller, polp) = Build(h);
+        polp.Consent = Consent(integration.PolpIntegrationId, "AUTHORISED");
+
+        var json = Json(await controller.GetIntegrationStatus(integration.Id, default));
+
+        Assert.Equal("waiting_user_input", json.GetProperty("status").GetString());
+        Assert.Empty(polp.Calls);
+        Assert.Empty(h.Rows());
+    }
+
+    [Fact]
+    public async Task Pedido_de_verificacao_vai_para_a_fila_interativa_uma_vez_por_intervalo()
+    {
+        using var h = new InboxHarness();
+        var integration = AddIntegration(h, "AWAITING_AUTHORIZATION", synced: false, updatedAt: DateTime.UtcNow.AddMinutes(-1));
+        var (controller, polp) = Build(h);
+
+        await controller.RequestStatusCheck(integration.Id, default);
+        await controller.RequestStatusCheck(integration.Id, default);
+
+        var row = Assert.Single(h.Rows());
+        Assert.Equal(PolpInternalEvents.ConsentStatus, row.Event);
+        Assert.Equal(PolpInboxPriority.Interactive, row.Priority);
+        Assert.Empty(polp.Calls);
     }
 
     [Fact]
@@ -378,7 +409,7 @@ public class PolpControllerInboxTests
         polp.Consent = Consent(integration.PolpIntegrationId, "AUTHORISED");
         polp.DuringGetConsent = () => MarkDisconnectPending(h, integration.Id);
 
-        var result = await controller.GetIntegrationStatus(integration.Id, default);
+        var result = await controller.ResumeAuthorization(integration.Id, default);
 
         Assert.IsType<NotFoundResult>(result);
         Assert.Equal(PolpDisconnectService.PendingStatus, Reload(h, integration.Id).Status);
@@ -394,7 +425,7 @@ public class PolpControllerInboxTests
         polp.Consent = Consent(integration.PolpIntegrationId, "AWAITING_AUTHORIZATION");
         polp.Consent.Flags = ["ERROR_PROCESSING_CATEGORIES"];
 
-        var json = Json(await controller.GetIntegrationStatus(integration.Id, default));
+        var json = Json(await controller.ResumeAuthorization(integration.Id, default));
 
         Assert.Equal("waiting_user_input", json.GetProperty("status").GetString());
         Assert.True(Reload(h, integration.Id).EnrichmentPending);

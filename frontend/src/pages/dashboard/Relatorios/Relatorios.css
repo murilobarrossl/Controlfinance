@@ -792,3 +792,31 @@
 .relatorios__table .relatorios__amount-cell--expense {
   color: var(--color-expense);
 }
+
+@media (max-width: 44em) {
+  .relatorios__toolbar { display: grid; grid-template-columns: minmax(0, 1fr); gap: .25rem; }
+  .relatorios__toolbar .mobile-disclosure { border: 0; }
+  .relatorios__toolbar .mobile-disclosure[open] { display: grid; gap: .55rem; }
+  .relatorios__toolbar .mobile-disclosure > :not(summary) { margin-bottom: .45rem; }
+  .relatorios__search, .relatorios__sort select, .relatorios__edit-input, .relatorios__edit-select { font-size: 1rem; }
+  .relatorios__table-panel { gap: .8rem; }
+  .relatorios__totals-bar { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .55rem 1rem; }
+  .relatorios__totals-item { flex-direction: column; gap: .2rem; }
+  .relatorios__totals-value { white-space: normal; overflow-wrap: anywhere; }
+  .relatorios__totals-item:last-child { grid-column: 1 / -1; flex-direction: row; flex-wrap: wrap; border-top: 1px solid var(--color-border); padding-top: .55rem; }
+  .relatorios__table .relatorios__row { padding-inline: .25rem; column-gap: .4rem; }
+}
+@media (max-width: 44em) {
+  .relatorios__description { display: grid; grid-template-columns: auto minmax(0,1fr); gap: .15rem .6rem; align-items: start; }
+  .relatorios__description-secondary { grid-column: 2; }
+  .relatorios__table .relatorios__row:not(.relatorios__row--editing) {
+    grid-template-columns: minmax(0,1fr) fit-content(42%);
+    grid-template-areas: "desc amount" "cat status" "acc acc";
+    padding-block: .85rem; gap: .2rem .6rem;
+  }
+  .relatorios__table .relatorios__row--dated:not(.relatorios__row--editing) { grid-template-areas: "date date" "desc amount" "cat status" "acc acc"; }
+  .relatorios__table .relatorios__cell-acc, .relatorios__table .relatorios__category-name, .relatorios__name-tail { white-space: normal; overflow-wrap: anywhere; }
+  .relatorios__table .relatorios__row:not(.relatorios__row--editing) :is(.relatorios__cell-acc,.relatorios__cell-cat) { padding-left: 2rem; color: var(--color-text-secondary); font-size: .78rem; }
+  .relatorios__table .relatorios__group-row { background: transparent; padding: 1rem 0 .45rem; gap: .4rem; }
+  .relatorios__table .relatorios__group-row td { background: transparent; font-size: .78rem; }
+}

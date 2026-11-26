@@ -50,12 +50,14 @@ export default function BalanceSyncButton() {
         className="balance-sync__button"
         onClick={handleClick}
         disabled={loading}
+        aria-label={loading ? "Atualizando saldo" : "Atualizar saldo"}
+        title="Atualizar saldo"
         aria-busy={loading || undefined}
       >
         <span className={`balance-sync__icon${loading ? " balance-sync__icon--spinning" : ""}`} aria-hidden="true">
           <SyncIcon />
         </span>
-        {loading ? "Atualizando..." : "Atualizar saldo"}
+        <span className="balance-sync__label">{loading ? "Atualizando..." : "Atualizar saldo"}</span>
       </button>
       <span className="balance-sync__live" role="status">
         {message && (

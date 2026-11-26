@@ -72,7 +72,7 @@ function StatementPager({ page, totalPages, totalCount, loading, onPage }) {
   );
 }
 
-export default function CardStatement({ card, getBrand }) {
+export default function CardStatement({ card, getBrand, hidden = false }) {
   const location = useLocation();
   const navigate = useNavigate();
   const saved = location.state?.cardStatement;
@@ -148,7 +148,7 @@ export default function CardStatement({ card, getBrand }) {
   const brand = getBrand(card);
 
   return (
-    <section ref={sectionRef} className="cartoes__section cartoes__section--statement" aria-labelledby="cartoes-extrato">
+    <section hidden={hidden} ref={sectionRef} className="cartoes__section cartoes__section--statement" aria-labelledby="cartoes-extrato">
       <header className="cartoes__section-head">
         <div className="cartoes__statement-heading">
           <h2 id="cartoes-extrato" ref={headingRef} tabIndex={-1} className="cartoes__section-title">

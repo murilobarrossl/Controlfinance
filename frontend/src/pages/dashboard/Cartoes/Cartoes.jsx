@@ -1,9 +1,12 @@
+import usePhoneLayout from "../../../hooks/usePhoneLayout.js";
+import { ViewSelector } from "../../../components/ui/MobileViews/MobileViews.jsx";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useSearchParams } from "react-router";
 import { getCreditCardsOverview } from "../../../api/creditCards.js";
 import { isAbortError } from "../../../api/client.js";
 import { useAuth } from "../../../context/AuthContext.jsx";
 import { useAccount } from "../../../context/AccountContext.jsx";
+import NoBankAccount from "../../../components/dashboard/NoBankAccount/NoBankAccount.jsx";
 import Card from "../../../components/ui/Card/Card.jsx";
 import Button from "../../../components/ui/Button/Button.jsx";
 import SectionHeading from "../../../components/ui/SectionHeading/SectionHeading.jsx";
@@ -19,7 +22,7 @@ import CardCategories from "./CardCategories.jsx";
 import CardStatement from "./CardStatement.jsx";
 import CardDetail from "./CardDetail.jsx";
 import CardFace from "../../../components/dashboard/CardFace/CardFace.jsx";
-import { cardBrand, connectorsByName as buildConnectorsMap } from "../../../utils/cardBrand.js";
+import { cardBrand, cardPickerOptions, connectorsByName as buildConnectorsMap } from "../../../utils/cardBrand.js";
 import "./Cartoes.css";
 import usePageTitle from "../../../hooks/usePageTitle.js";
 
@@ -55,7 +58,7 @@ function SummaryMetric({ label, value, warning = false, tone = "default", note }
 export default function Cartoes() {
   usePageTitle("Cartões");
   const { user } = useAuth();
-  const { connectors } = useAccount();
+  const { connectors, connectionsStatus, noBankConnected } = useAccount();
   const [data, setData] = useState(null);
   const [loadError, setLoadError] = useState("");
   const [reloadKey, setReloadKey] = useState(0);
@@ -65,8 +68,13 @@ export default function Cartoes() {
   // cartão e escolhe o extrato.
   const location = useLocation();
   const [params, setParams] = useSearchParams();
+  const phone = usePhoneLayout();
+  const [walletView, setWalletView] = useState(() =>
+    location.state?.cardStatement || location.state?.openStatement ? "Extrato" : "Cartão"
+  );
   const showCategories = params.get("visao") === "categorias";
   const [selectedId, setSelectedId] = useState(() => location.state?.cardId ?? null);
+  const [lastStatementId, setLastStatementId] = useState(null);
   const pendingScrollId = useRef(location.state?.cardId ?? null);
 
   const cards = data?.cards ?? EMPTY_LIST;
@@ -75,6 +83,7 @@ export default function Cartoes() {
   const reload = () => setReloadKey((key) => key + 1);
 
   useEffect(() => {
+    if (noBankConnected) return undefined;
     const controller = new AbortController();
     const { signal } = controller;
 
@@ -93,12 +102,14 @@ export default function Cartoes() {
       });
 
     return () => controller.abort();
-  }, [reloadKey]);
+  }, [reloadKey, noBankConnected]);
 
   const upcoming = useMemo(() => buildUpcoming(cards, dueItems), [cards, dueItems]);
 
   // Se o cartão escolhido deixou de existir (banco desconectado), a seleção some sozinha.
-  const selectedCard = useMemo(() => cards.find((c) => c.id === selectedId) ?? null, [cards, selectedId]);
+  const { groups } = useMemo(() => groupCards(cards), [cards]);
+  const orderedCards = groups.flatMap((group) => group.cards);
+  const selectedCard = cards.find((card) => card.id === selectedId) ?? (phone && selectedId == null ? orderedCards[0] : null);
   const summary = useMemo(() => summarizeCards(cards), [cards]);
 
   useEffect(() => {
@@ -106,17 +117,28 @@ export default function Cartoes() {
     const targetId = pendingScrollId.current;
     pendingScrollId.current = null;
     if (selectedCard?.id === targetId) {
-      const target = location.state?.cardStatement?.cardId === targetId ? "cartoes-extrato" : `cartao-${targetId}`;
+      const openStatement = location.state?.cardStatement?.cardId === targetId || (phone && location.state?.openStatement);
+      const target = openStatement ? "cartoes-extrato" : `cartao-${targetId}`;
       document.getElementById(target)?.scrollIntoView({ block: "start" });
     }
-  }, [loading, selectedCard, location.state]);
-  const { groups } = useMemo(() => groupCards(cards), [cards]);
+  }, [loading, selectedCard, location.state, phone]);
 
   const connectorsMap = useMemo(() => buildConnectorsMap(connectors), [connectors]);
   const brandOf = (source) => cardBrand(source, connectorsMap);
 
+  const walletOptions = phone ? cardPickerOptions(orderedCards, brandOf) : [];
   const noCards = !loading && cards.length === 0;
-  const orderedCards = groups.flatMap((group) => group.cards);
+  const mobileView = showCategories ? "Categorias" : walletView;
+  function chooseMobileView(next) {
+    if (mobileView === "Extrato") setLastStatementId(selectedCard?.id);
+    if (next !== "Categorias") setWalletView(next);
+    if ((next === "Categorias") !== showCategories) {
+      const filters = new URLSearchParams(params);
+      if (next === "Categorias") filters.set("visao", "categorias");
+      else filters.delete("visao");
+      setParams(filters, { replace: true, state: location.state });
+    }
+  }
   const oldestSync = cards
     .filter((c) => c.connectionLastSyncedAt)
     .map((c) => c.connectionLastSyncedAt)
@@ -192,12 +214,18 @@ export default function Cartoes() {
     );
   }
 
+  // Sem banco confirmado não há o que consultar; com as conexões ainda desconhecidas, o layout de cartões só
+  // aparece se a consulta dos cartões responder antes.
+  if (noBankConnected || (connectionsStatus === "loading" && loading) || (noCards && upcoming.length === 0))
+    return <NoBankAccount title="Cartões" subject="cards" />;
+
   return (
     <div className="cartoes">
       <SectionHeading title="Cartões" level={1} />
 
-
-      <div className="cartoes__view-switch">
+      {phone ? (
+        <ViewSelector label="Consultar cartões" options={["Cartão", "Extrato", "Resumo", "Categorias"]} value={mobileView} onChange={chooseMobileView} />
+      ) : <div className="cartoes__view-switch">
         <div className="categorias__period-modes" role="group" aria-label="Visualização dos cartões">
           {[[false, "Visão geral"], [true, "Categorias"]].map(([categories, label]) => (
             <button key={label} type="button" aria-pressed={showCategories === categories}
@@ -207,10 +235,10 @@ export default function Cartoes() {
             </button>
           ))}
         </div>
-      </div>
+      </div>}
       {showCategories ? (
         loading ? <Skeleton width="100%" height="12rem" /> : <CardCategories cards={cards} brandOf={brandOf} />
-      ) : <>
+      ) : (!phone || mobileView === "Resumo" || noCards) && <>
       {noCards ? (
         <Card className="cartoes__empty">
           <p className="cartoes__empty-title">Nenhum cartão encontrado</p>
@@ -281,7 +309,26 @@ export default function Cartoes() {
 
       </>}
 
-      {!noCards && (
+      {phone && (mobileView === "Cartão" || mobileView === "Extrato") && !noCards && (
+        loading ? <Skeleton width="100%" height="12rem" /> : <>
+          {(orderedCards.length > 1 || !selectedCard) && <div className="wallet-choices" role="group" aria-label="Selecionar cartão">
+            {!selectedCard && <p role="status">Cartão indisponível. Escolha outro cartão.</p>}
+            {walletOptions.map((option) => (
+              <button type="button" key={option.value} aria-pressed={selectedCard?.id === option.value}
+                onClick={() => setSelectedId(option.value)}>
+                <strong>{option.subtitle}</strong>
+                <small>{option.title}</small>
+              </button>
+            ))}
+          </div>}
+          {mobileView === "Cartão" && selectedCard && <div className="cartoes__wallet-detail">
+            <div className="cartoes__wallet-art"><CardFace card={selectedCard} holder={user?.name} /></div>
+            <CardDetail as="section" id={`cartao-${selectedCard.id}`} card={selectedCard} bankName={brandOf(selectedCard).name} />
+          </div>}
+        </>
+      )}
+
+      {!phone && !noCards && (
         <Section
           id="cartoes-lista"
           title="Seus cartões"
@@ -301,8 +348,9 @@ export default function Cartoes() {
 
       {!loading && cards.length > 0 &&
         (selectedCard ? (
-          <CardStatement key={selectedCard.id} card={selectedCard} getBrand={brandOf} />
-        ) : (
+          (!phone || mobileView === "Extrato" || lastStatementId === selectedCard.id) &&
+            <CardStatement hidden={phone && mobileView !== "Extrato"} key={selectedCard.id} card={selectedCard} getBrand={brandOf} />
+        ) : !phone && (
           <Section id="cartoes-extrato" title="Extrato do cartão">
             <p className="cartoes__hint">Selecione um cartão acima para ver o extrato.</p>
           </Section>

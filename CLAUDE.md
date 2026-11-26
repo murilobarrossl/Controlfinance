@@ -2,6 +2,24 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
+## Decision authority (read first)
+
+**The owner of Control Finance decides the business rules and the product behavior. Agents investigate, propose and
+implement only within the limits the owner authorized.**
+
+- Never decide alone: sync intervals and strategies; reconciliation deadlines and retries; data retention and deletion;
+  important UI behavior; financial rules and calculations; bank-authorization flows; security, privacy and consent;
+  architectural choices with operational or functional consequences.
+- When one of these comes up: explain how it works today, show the real problem with evidence from the code, list the
+  viable alternatives with pros, cons and consequences, give a justified recommendation, then **stop and wait for the
+  owner's approval** before implementing.
+- A request to fix a problem is not authorization to invent a new rule. Technical fixes inside approved rules are fine,
+  declared as such.
+- Never present a hypothetical problem as a proven bug. Never bury an important decision inside an implementation
+  report. Always separate existing behavior, technical fix and new product decision.
+- Rules written in this file or in the code by earlier agents are not presumed approved by the owner. Rules the owner
+  explicitly approved are marked as such when recorded here.
+
 ## Project overview
 
 Control Finance is a personal finance web app: an ASP.NET Core 8 API backend (`backend/`) and a
@@ -54,7 +72,8 @@ There is no test runner configured (no Jest/Vitest).
   or reused between keys. Polp counts as enabled only when ClientId/ClientSecret are not placeholders.
 - Outside Development: `Cors:AllowedOrigins` must list exact https origins (no localhost/wildcard; dev origins live in
   `appsettings.Development.json`, arrays merge by index), `Polp:WebhookRequireSignature=false` is refused, and
-  `ForwardedHeaders:KnownProxies`/`KnownNetworks` (or the explicit `TrustAllProxies`) must name the real proxy;
+  one explicit proxy choice is required (`ForwardedHeaders:KnownProxies`/`KnownNetworks`, `TrustAllProxies=true` or
+  `NoProxy=true`; the API refuses to start without it);
   `AllowedHosts: *` only logs a warning.
 - Frontend reads `VITE_API_URL` (see `frontend/.env.example`); defaults to
   `http://localhost:5080/api` if unset.
@@ -168,13 +187,89 @@ the initial backfill. After that sync is **webhook-driven**: Polp syncs on its o
 request must pass two independent checks before the body is parsed: the URL token (constant time,
 `WebhookTokenPrevious` allows rotation, 404 if wrong) and `X-Webhook-Signature: sha256=<hex>`, an
 HMAC-SHA256 of the raw body with `Polp:WebhookSigningSecret` (401 if missing/invalid; 503 if the
-secret isn't configured). The payload is only a notice (`event`, `resource`, `resource_id`,
+secret isn't configured). That signature contract is documented by Polp only for the legacy v1 webhooks
+(polp.com.br/docs/webhooks/signed); for v2 (provider Celcoin) it is unconfirmed. Owner decision (2026-11-26): keep the
+HMAC check as is until Polp confirms the v2 contract and the real webhook configuration (signing enabled, secret
+issued by Polp); do not disable it, change secrets or reconciliation intervals meanwhile. The payload is only a notice (`event`, `resource`, `resource_id`,
 `query_parameters`) and Polp signs no timestamp, so nothing in it is trusted: unknown ids are ignored,
 the date window is rebuilt field by field (`PolpQueryWindow`) and data always comes from the
 authenticated API. There is no "sync now"; the only on-demand call
 is `POST /api/polp/accounts/{id}/balance-sync`, limited across instances by `PolpBalanceSyncLimiter` (1 min per account
-plus Polp's documented 30 req/min per client, kept in `PolpApiCooldowns`; a 429 there would pause every Polp call). Regulatory monthly limits per CPF/institution apply:
+plus the route budget below, kept in `PolpApiCooldowns`; a 429 there would pause every Polp call). Regulatory monthly limits per CPF/institution apply:
 reconnecting the same CPF burns them, hence `avoidDuplicates`.
+
+Polp call budget (approved by the owner on 2026-11-24): Polp documents 10 req/s and 240 req/min per `x-api-client`
+(all users together) and 30 req/min on each detail route (`accounts/{id}`, `credit-cards/{id}`, `bills/{id}`, `loans/{id}`,
+investment details) and on `balance/sync` (polp.com.br/docs/celcoin/rate-limits). Every HTTP call goes through
+`PolpRetryHandler` → `PolpRequestBudget`, a GCRA in `PolpApiCooldowns` shared by all instances (`PersistentRateLimit`):
+80% margin (192/min, at most ~8/s; 24/min per detail route), user-initiated calls (`PolpCallClass.Interactive`: HTTP
+requests and the inbox interactive lane) capped at 50% of the budget and first in line for the burst; sync and
+maintenance always keep the rest and use 100% when nobody is interacting. A call that finds no slot waits (5 s in a user
+request or interactive check, 1 min in the background) and then fails as `PolpRateLimitedException` with
+`RequestWasSent = false` (shown to the user as temporary capacity, never as a bank refusal). The inbox worker
+runs two lanes (`PolpInboxLane`): `Interactive` (priority -1: `consents` webhooks and `internal.consent-status`, one short
+GET each) never waits behind a backfill of the `Bulk` lane (High, then Low).
+Consent recognition is event-driven, never scheduled (approved by the owner on 2026-11-24): the `consents` webhook is
+the main path; a status check (`PolpConsentStatusRequests`, queued as `internal.consent-status`) is requested only on
+login, `/auth/me`, the user returning to the connection tab (`POST integrations/{id}/status-check`) or a resume
+(`POST integrations/{id}/authorization`, synchronous because the auth URL is never stored). At most one Polp query per
+pending consent every 10 s (a minimum interval, not a schedule). `GET integrations/{id}` only reads the local DB and
+separates `waiting_user_input` / `syncing` / `sync_failed` / `active`; the frontend leaves the connection screen on
+authorization, not on backfill. There is no periodic job for pending authorizations: if the webhook is lost and the user
+never comes back, the consent stays AWAITING locally (Polp itself expires it after 1 h).
+Connect (approved by the owner on 2026-11-24): requires `User.EmailVerifiedAt` (`EmailVerification`: signed link valid
+24 h, bound to the current e-mail, no token table; resend 1/min and 5/day per user; `Auth:RequireEmailVerification=false`
+only in Development); at most 2 AWAITING consents updated in the last hour per user; 10 connects/h per user, persistent;
+one connect in flight per user (`connect-lock` lease). A 409 for the same bank returns `integrationId` and the frontend
+resumes that consent instead of creating another.
+Interactive consent checks (approved by the owner on 2026-11-24): `internal.consent-status` rows in `PolpWebhookEvents`
+(`PolpConsentStatusRequests.RequestAsync`, under advisory lock `JobLockKeys.ConsentCheckQueue`) carry `OwnerKey` (hash of
+the user), `SourceKey` (server-keyed HMAC of the IP, IPv6 by /64, never the IP; cleared when the row is Done/Dead) and
+`ExpiresAt`. Limits: 1 waiting per consent (reuses the existing one), 2 waiting per user, 500 waiting in total
+(`Polp:InteractiveCheckCapacity`, metrics in meter `ControlFinance.Polp`), valid 2 min (expired rows become Dead without
+calling Polp), 3 attempts in total, only transient failures retried (after the 10 s interval), waiting for budget or for
+the circuit never consumes an attempt, and the HTTP handler does a single attempt (`PolpCallContext.SingleAttempt`).
+Fair claim (`PostgresFairClaimSql`): each row's turn is the larger of its position in its user's queue and in its
+source's queue, in-flight rows first, so one account or many accounts on one IP get one turn per round; no IP quota.
+The synchronous resume (`POST integrations/{id}/authorization`, approved by the owner on 2026-11-24 to be protected with
+the same rules) takes a slot in that same queue (`StartResumeAsync`: a `Processing` row with a short lease covering the
+5 s budget wait plus one HTTP attempt): it counts in the per-consent, per-user and total limits, takes over a waiting check
+of the same consent instead of calling twice, answers 429 while another call for that consent is in flight, and under
+contention yields to waiting rows with a smaller turn (same fair rule, no new number). The queue lock is held only to
+decide and write the slot, never during the HTTP call; `FinishResumeAsync` runs in `finally` (clears the IP code); if it
+fails the lease expires and the row is expired or reprocessed as a normal check. A failure of the shared control fails
+closed for Polp calls (budget) and answers "temporary capacity" for checks.
+One capacity policy for every user-initiated Polp call (approved by the owner on 2026-11-24): consent creation
+(`StartConsentAsync`) and both balance routes take a slot through `PolpInteractiveSlots` (an `internal.interactive-call`
+row in the same queue table, in flight only, deleted on release or when its lease expires); checks and resume use the
+queue rows above. The single fairness rule (`PolpInteractiveSlots.MustYieldAsync`): when someone is waiting with a
+smaller turn, or the interactive budget (or the balance route limiter) has no immediate slot, an owner or source that
+already has an operation in flight answers 503 `capacity`; without contention nothing changes. The 2-per-user and
+500-total limits still apply only to checks/resumes. `OwnerKey` and `SourceKey` are cleared when a row finishes or
+expires (data minimization).
+Outside Development the API refuses to start without an explicit proxy choice (`ForwardedHeaders:KnownProxies`/
+`KnownNetworks`, `TrustAllProxies=true` or `NoProxy=true`): the client IP decides login limits and source fairness, and
+behind an unconfigured proxy every user would look like one IP. `TrustAllProxies` is only safe if the API is unreachable
+without the proxy; that is infrastructure, not verifiable from the repository.
+IP code cleanup: cleared in the same UPDATE that finishes, discards or expires a row; expiry (`ExpireInteractiveAsync`,
+also for rows whose processing died after `ExpiresAt`) runs before every interactive claim, at worker start and on every
+enqueue/resume; the daily `PolpInboxCleanupService` also clears leftovers on finished rows. With database, workers and
+API all down, nothing can delete it until one of them is back.
+Monitoring (meter `ControlFinance.Polp`, no alerting exists): budget reservations and waits by class/route/outcome,
+HTTP attempts by outcome (`success`, `rejected`, `rate_limited`, `provider_error`, `timeout`, `network`), queue
+depth/owner share/source share, check wait time, requested/finished results, connect results, circuit transitions
+(also logged) and `control_errors` by component (logged at most once a minute per instance). Tags never carry ids,
+institutions, IPs or HMACs.
+Circuit breaker (`PolpCheckCircuit`, table `PolpCircuitStates`): 10 consecutive outages (network, timeout, 5xx; never
+4xx, 404, validation or 429) open it for 30 s; then one probe (lease) closes it on success or reopens on failure. It
+gates only interactive checks and resume, never webhooks, sync, revocation or deletion. The status API exposes
+`verification` = `pending` | `capacity` | `unavailable`; resume and connect answer 503 with `code` `capacity` or
+`provider_unavailable` (the frontend shows the message of a 503 that carries a `code`; other 5xx stay generic).
+Privacy Policy 2026-11-24 describes the IP code for connection, check, resume and balance, kept while the operation waits
+or runs and removed when it ends or expires, without promising an exact deadline (LIA in
+`docs/lgpd-legitimo-interesse.md`, 1.1).
+Registration sends one e-mail: welcome with the verification link (`EmailVerification.SendAsync(welcome: true)`), counted
+in the resend limits.
 
 Transactions are never created or freely edited by the user: `TransactionsController` has no POST and
 no `PUT {id}` (guarded by a test). Users only personalize `Name`/`CategoryId` (`PUT {id}/details`, which
@@ -210,7 +305,11 @@ locally) is not a disconnect: its accounts get `IsActive = false` (every read of
 investment/reserve reads exclude ended statuses), `AuthorizationEndedAt` is stamped, and after
 `PolpAuthorizationEnd.Retention` (30 days, written in the connection notice, Privacy Policy and Privacidade e dados)
 `PurgeEndedConnectionsAsync` runs the same `DisconnectAsync`, only after Polp confirms the consent is still ended.
-Employees, suppliers, marks and costs are never deleted by it.
+Employees, suppliers, marks and costs are never deleted by it. Disconnect also deletes a savings goal whose linked
+investments/caixinhas all came from that connection (goals mixing banks stay; approved by the owner); `PlanningController.LoadAsync` never
+returns links to resources of an ended or pending connection. In the frontend, `AccountContext.connections` holds only
+non-ended connections (selectors, empty states, Investimentos); `knownConnections` (with ended ones) is used only by
+Privacidade e dados, where an ended connection can be deleted at once.
 `DeleteAccountsDataAsync` (every path that removes bank accounts: disconnect, ended-authorization purge, single
 account delete) also deletes the cash closings that used those accounts (scope = the account, an item pointing to
 one of its transactions, or an all-accounts closing with balances from its first balance reading on) and nulls
@@ -219,7 +318,10 @@ one of its transactions, or an all-accounts closing with balances from its first
 Account deletion (`POST /api/account/deletion`) asks Polp to revoke every consent of the user (any
 status); inside the deletion transaction it locks the user row and queues every consent Polp did not
 confirm in `PendingProviderDeletion` (technical id only, retried hourly, never dropped). A consent
-created by a `Connect` racing the deletion is queued too (`QueueOrphanConsentAsync`). The legacy v1 API is announced by Polp as discontinued on
+created by a `Connect` racing the deletion is queued too (`QueueOrphanConsentAsync`). Before calling Polp, `AccountDeletionService` puts the
+account in the inactivity flow's started state (`IsActive = false`, `TokenVersion + 1`, `InactivityDeletionClaimedAt`,
+`InactivityNoticeStage = DeletionStartedStage`), so an interrupted user-requested deletion is resumed by
+`InactiveAccountService` and the account is never usable again. The legacy v1 API is announced by Polp as discontinued on
 2026-11-28; migration `PolpV2Consents` deleted all v1 data (test connections only).
 
 ### Employees (Folha de pagamento, CNPJ only)
@@ -330,12 +432,21 @@ no DARF/DAS/GPS revenue code, so the specific tax is never shown, only the autho
 
 ### Other backend services
 
-- `UserOperationRateLimit`: per-user ASP.NET rate limits on bank connect (10/h), data export (5/h) and full Pix key
+- `UserOperationRateLimit`: per-user in-memory ASP.NET rate limits on data export (5/h) and full Pix key
   reveal (60/10 min), with their own 429 response. Employee/supplier writes run under the user-row lock (`LockedAsync`),
   so limits are atomic; only a real unique violation (`DatabaseFailure.IsUniqueViolation`) is a 409.
-- `RateLimitService`: singleton, in-memory sliding-window rate limiting on both identifier
-  (email/CPF) and IP for auth endpoints, to stop both credential stuffing and distributed attempts
-  against one account.
+- `RateLimitService` (persistent and shared across instances, approved by the owner on 2026-11-24): limits login,
+  registration and account-deletion attempts by identifier (5) and by IP (100) per fixed 15-minute window that starts
+  at the first attempt (a window renewed on every failure let shared networks pile up sparse typos until everyone was
+  locked). Counters live in `PolpApiCooldowns` (`Attempts` column, `PersistentRateLimit.CountAttemptAsync`, one atomic
+  statement), keyed by a server-keyed HMAC of the IP and of the typed identifier (never the raw values). The IP is
+  normalized by `NetworkSource` (approved by the owner on 2026-11-24): IPv6 grouped by /64, IPv4 and IPv4-mapped IPv6
+  by address; the same helper feeds the Polp queue `SourceKey`. Limits unchanged (5 per account, 100 per source). Every attempt
+  reserves its slot before the password is checked (`BeginAsync`), so concurrent requests cannot pass the limit together;
+  a success clears the identifier counter and refunds only its own IP slot, never the IP's failures. A database failure
+  propagates (no attempt without the control). Expired counters are deleted at most once a minute by login traffic and by
+  the daily `PolpInboxCleanupService`. Privacy Policy 2026-11-24 describes this storage. It does not limit successful
+  registrations from one network (owner decided not to add registration thresholds for now).
 - `ScheduledEmailService` / `EmailService`: background hosted service sending transactional email
   (via Resend): one aggregated due-date reminder per user (opt-out) and an opt-in monthly notice,
   both without names or amounts.
@@ -381,6 +492,12 @@ no DARF/DAS/GPS revenue code, so the specific tax is never shown, only the autho
 the same span of the previous period, with both labels naming that span (`compareMonth`/`compareYear`); closed periods
 compare whole against whole). The
   transaction list stays in Relatórios. `GET /transactions/report` still accepts `excludeTransfers`. Business endpoints added later must check `DocumentType` server-side too.
+- Bank-dependent pages with nothing to show render `components/dashboard/NoBankAccount` (page title + card in the
+  Cartões style): no AUTHORISED bank → "Conectar banco"; syncing/failed come from `accountsSync` of
+  `/investments/connections` (`SyncedLocally` + dead `Backfill` inbox event), never from `lastSyncedAt`, which the
+  investment import also stamps while the account backfill is still running. `AccountContext.bankStatus` is the single criterion
+  (`loading | error | none | authorizing | syncing | failed | connected`; only Polp `AUTHORISED` counts as connected,
+  `AWAITING_AUTHORIZATION` is `authorizing`); `noBankConnected` (loaded, nothing AUTHORISED) lets Cartões skip its request.
 - `pages/dashboard/*` are the authenticated app screens (income/expenses, reports, categories,
   investments, cards); `pages/home/sections/*` compose the public marketing landing page.
 - Savings goals and the emergency reserve live on the server (`PlanningController`,

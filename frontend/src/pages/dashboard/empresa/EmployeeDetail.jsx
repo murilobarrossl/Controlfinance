@@ -208,6 +208,7 @@ export default function EmployeeDetail() {
 
       <Section
         id="employee-classification"
+        collapsible
         title="Vínculo e departamento"
         action={<TextButton onClick={() => setDialog("classification")}>Editar</TextButton>}
       >

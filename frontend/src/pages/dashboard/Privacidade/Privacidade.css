@@ -334,3 +334,10 @@
     transition: none;
   }
 }
+
+@media (max-width: 44em) {
+  .privacidade__menu-title { margin-block-end: .4rem; }
+  .privacidade__back { min-height: 44px; }
+  .privacidade__field input { min-height: 44px; font-size: 1rem; }
+  .privacidade__section-body { min-width: 0; overflow-wrap: anywhere; }
+}

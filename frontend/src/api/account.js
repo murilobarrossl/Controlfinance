@@ -26,6 +26,7 @@ export const getDataPolicy = async ({ signal } = {}) => apiFetch("/account/data-
 export const updateNotificationPreferences = async (preferences) =>
   apiFetch("/account/notifications", { method: "PUT", body: JSON.stringify(preferences) });
 
-// Exclusão definitiva da conta. Devolve { accountDeleted, providerDeletion: "requested" | "pending" }.
+// Exclusão definitiva da conta. Devolve { accountDeleted, providerDeletion: "requested" | "pending" };
+// accountDeleted false = conta já bloqueada, exclusão concluída depois pelo backend.
 export const deleteMyAccount = async (password) =>
   apiFetch("/account/deletion", { method: "POST", body: JSON.stringify({ password }) });

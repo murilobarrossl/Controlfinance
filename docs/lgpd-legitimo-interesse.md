@@ -22,7 +22,7 @@ operador e a base legal é definida pela empresa controladora (Termos de Uso, se
 | Campo | Conteúdo |
 |---|---|
 | Operação | Limitar tentativas de login, cadastro e exclusão de conta (`RateLimitService`) |
-| Dados | IP já convertido em código irreversível e o identificador digitado (e-mail ou CPF/CNPJ), só em memória |
+| Dados | HMAC (chave do servidor) do IP e do identificador digitado (e-mail ou CPF/CNPJ), com a contagem de tentativas da janela de 15 min (`RateLimitService`, tabela `PolpApiCooldowns`) |
 | Titulares | Usuários e qualquer pessoa que tente acessar uma conta |
 | Finalidade | Impedir tentativas automatizadas contra uma conta ou distribuídas entre contas |
 | Hipótese | Legítimo interesse do controlador (art. 7º, IX; art. 10, II: proteção do titular) |
@@ -31,12 +31,41 @@ operador e a base legal é definida pela empresa controladora (Termos de Uso, se
 tentativas automatizadas. O interesse é lícito e também protege o próprio titular.
 
 **Fase 2, necessidade.** Sem o IP não há como limitar ataques distribuídos, e sem o identificador não há como
-proteger uma conta específica. A minimização já existe: o IP não é gravado, fica só em memória por até 15 minutos e já
-convertido. Nenhuma alternativa menos intrusiva atende a mesma finalidade.
+proteger uma conta específica. Gravar a contagem é necessário para o limite valer entre instâncias e reinícios (em memória,
+cada servidor dava ao atacante uma nova cota). Minimização: nem o IP nem o identificador são gravados, só o código (pseudonimizado,
+não anônimo); o registro deixa de valer ao fim da janela e é apagado em minutos com tráfego de login ou na limpeza diária. Nenhuma
+alternativa menos intrusiva atende a mesma finalidade.
 
 **Fase 3, balanceamento e salvaguardas.** Quem acessa um serviço on-line espera esse tipo de controle. O impacto é
-baixo: um bloqueio temporário, sem decisão sobre a pessoa e sem perfil. As salvaguardas são retenção curta, nenhum
-armazenamento persistente e transparência na Política (seções 2 e 3).
+baixo: um bloqueio temporário, sem decisão sobre a pessoa e sem perfil. As salvaguardas são retenção curta, só
+códigos com chave do servidor no banco (nunca o IP ou o identificador) e transparência na Política (seções 2 e 3).
+
+**Conclusão preliminar:** o balanceamento é favorável. Não há risco que indique a necessidade de RIPD.
+
+---
+
+## 1.1 Distribuição justa das verificações de autorização bancária
+
+| Campo | Conteúdo |
+|---|---|
+| Operação | Repartir por usuário e por origem a capacidade das operações da integração bancária disparadas pelo usuário (verificação, retomada, criação de consentimento, saldo: `PolpInboxStore.PostgresFairClaimSql`, `PolpInteractiveSlots`) |
+| Dados | HMAC do IP com chave do servidor (IPv6 agrupado por /64), nunca o IP, na linha da operação (`PolpWebhookEvents.SourceKey`), e um hash do id do usuário (`OwnerKey`); os dois são apagados quando a operação termina ou expira |
+| Titulares | Usuários que estão conectando um banco |
+| Finalidade | Impedir que uma conta, ou muitas contas na mesma origem, monopolizem a capacidade compartilhada da Polp |
+| Hipótese | Legítimo interesse do controlador (art. 7º, IX; art. 10, II: proteção dos titulares e do serviço) |
+
+**Fase 1, finalidade.** A capacidade da Polp é única para todos os usuários; sem distribuição por origem, quem cria
+várias contas num mesmo ponto ocupa a vez de usuários legítimos. Decisão do dono em 2026-11-24.
+
+**Fase 2, necessidade.** O limite por usuário não cobre várias contas de uma mesma origem, e o sinal precisa valer entre
+instâncias, por isso é gravado. Minimização: só o código (irreversível sem a chave), só na linha da operação, apagado
+quando ela termina, expira ou é descartada; uma verificação espera no máximo 2 minutos. A remoção depende de algum
+processo do serviço estar no ar (worker, API ou limpeza diária): com tudo fora do ar, ela acontece na volta. Não há cota
+por IP: sob disputa, cada origem recebe uma vez por rodada; sem disputa, nada muda.
+
+**Fase 3, balanceamento e salvaguardas.** Impacto baixo: nenhum bloqueio, só ordem de atendimento; redes compartilhadas
+(NAT corporativo, universitário ou móvel) dividem uma vez quando a fila está disputada, o que pode atrasar a verificação,
+mas nunca a recusa. Transparência na Política (seções 2 e 3, versão 2026-11-24).
 
 **Conclusão preliminar:** o balanceamento é favorável. Não há risco que indique a necessidade de RIPD.
 

@@ -1,4 +1,3 @@
-using Microsoft.AspNetCore.RateLimiting;
 using System.Net;
 using ControlFinance.API.Data;
 using ControlFinance.API.Models;
@@ -67,11 +66,6 @@ public class PolpController(
     // usuário de tentar de novo. AUTHORISED sempre bloqueia (já está conectado de verdade).
     private static readonly TimeSpan StaleConsentThreshold = TimeSpan.FromHours(1);
 
-    // Consulta de status do consentimento só quando o webhook "consents" ainda não chegou: a Polp
-    // orienta a não fazer polling (240 req/min por usuário), então no máximo uma consulta por
-    // janela, por conexão.
-    private static readonly TimeSpan StatusRefreshWindow = TimeSpan.FromSeconds(5);
-
     // Impede o clique duplo (ou um retry depois de um timeout) de criar uma segunda PolpIntegration
     // local pro mesmo banco.
     private async Task<PolpIntegration?> FindBlockingIntegrationAsync(Guid institutionId, CancellationToken ct)
@@ -88,8 +82,11 @@ public class PolpController(
             (p.Status == "AWAITING_AUTHORIZATION" && p.UpdatedAt > cutoff));
     }
 
+    public const int ConnectsPerHour = 10;
+    private static readonly TimeSpan ConnectSpacing = TimeSpan.FromHours(1) / ConnectsPerHour;
+    private static readonly TimeSpan ConnectLease = TimeSpan.FromMinutes(1);
+
     [HttpPost("integrations")]
-    [EnableRateLimiting(UserOperationRateLimit.Connect)]
     public async Task<IActionResult> Connect([FromBody] PolpConnectDto dto, CancellationToken ct)
     {
         if (!Guid.TryParse(dto.ConnectorId, out var institutionId))
@@ -103,6 +100,8 @@ public class PolpController(
 
         var user = await db.Users.FirstOrDefaultAsync(u => u.Id == UserId, ct);
         if (user is null) return Unauthorized();
+        if (EmailVerification.IsRequired(HttpContext?.RequestServices.GetService<IConfiguration>()) && user.EmailVerifiedAt is null)
+            return Counted("email_not_verified", StatusCode(StatusCodes.Status403Forbidden, new { code = "email_not_verified", message = "Confirme seu e-mail antes de conectar um banco." }));
 
         // O CPF/CNPJ não fica mais guardado em forma recuperável: a Polp precisa dele pra criar o
         // consentimento, então o usuário digita na hora, ele vai direto pra Polp e é descartado.
@@ -148,13 +147,54 @@ public class PolpController(
         var blocking = await FindBlockingIntegrationAsync(institutionId, ct);
         if (blocking is not null)
         {
-            return Conflict(new
+            return Counted("existing_connection", Conflict(new
             {
                 message = "Já existe uma conexão em andamento ou ativa para esse banco.",
                 integrationId = blocking.Id,
                 status = blocking.Status
-            });
+            }));
         }
+
+        // Uma criação por vez por usuário, entre instâncias: sem isso, pedidos simultâneos passariam juntos
+        // pela contagem de pendentes abaixo.
+        var leaseKey = PersistentRateLimit.Key("connect-lock:", UserId);
+        if (await PersistentRateLimit.TryLeaseAsync(db, leaseKey, ConnectLease, DateTime.UtcNow, ct) is not { } lease)
+            return Counted("in_flight", Conflict(new { message = "Já existe uma conexão sendo iniciada. Aguarde um instante." }));
+        try
+        {
+            return await StartConsentAsync(institutionId, document, operatorCpf, documentType, ct);
+        }
+        finally
+        {
+            await PersistentRateLimit.ReleaseLeaseAsync(db, leaseKey, lease, CancellationToken.None);
+        }
+    }
+
+    private async Task<IActionResult> StartConsentAsync(Guid institutionId, string document, string? operatorCpf,
+        string? documentType, CancellationToken ct)
+    {
+        if (await PolpConsentStatusRequests.CountActivePendingAsync(db, UserId, DateTime.UtcNow, ct) >= PolpConsentStatusRequests.MaxPendingPerUser)
+            return Counted("pending_limit", Conflict(new { code = "pending_limit", message = "Conclua ou aguarde as autorizações bancárias em andamento antes de iniciar outra." }));
+
+        var slot = await PolpInteractiveSlots.TryAcquireAsync(db, "connect", UserId, RequestSourceKey(), ConnectLease, null, DateTime.UtcNow, ct, Logger);
+        if (!slot.Acquired)
+            return Counted(slot.ControlFailed ? "control_unavailable" : "yielded", Unavailable(PolpConsentStatusRequests.MinInterval, "capacity",
+                "Muitas conexões bancárias sendo iniciadas no momento. Tente novamente em instantes."));
+        try
+        {
+            return await CreateConsentAsync(institutionId, document, operatorCpf, documentType, ct);
+        }
+        finally
+        {
+            await PolpInteractiveSlots.ReleaseAsync(db, slot, Logger);
+        }
+    }
+
+    private async Task<IActionResult> CreateConsentAsync(Guid institutionId, string document, string? operatorCpf,
+        string? documentType, CancellationToken ct)
+    {
+        if (await PersistentRateLimit.TryAcquireAsync(db, PersistentRateLimit.Key("connect:", UserId), ConnectSpacing, ConnectsPerHour, DateTime.UtcNow, ct) is { } wait)
+            return Counted("rate_limited", TooSoon(wait, "Muitas solicitações em pouco tempo. Tente de novo mais tarde."));
 
         PolpConsentDto created;
         try
@@ -166,11 +206,16 @@ public class PolpController(
         // dizer "serviço instável" e a pessoa tentar de novo sem nunca conseguir.
         catch (HttpRequestException ex) when (ex.StatusCode == HttpStatusCode.UnprocessableEntity)
         {
-            return BadRequest(new { message = ConsentRefusedMessage(document.Length == 14, (ex as PolpValidationException)?.Fields) });
+            return Counted("refused_by_provider", BadRequest(new { message = ConsentRefusedMessage(document.Length == 14, (ex as PolpValidationException)?.Fields) }));
+        }
+        catch (PolpRateLimitedException limited) when (!limited.RequestWasSent)
+        {
+            return Counted("capacity", Unavailable(limited.RetryAt - DateTime.UtcNow, "capacity",
+                "Muitas conexões bancárias sendo iniciadas no momento. Tente novamente em instantes."));
         }
         catch (Exception ex) when (PolpFailure.IsProviderFailure(ex, ct))
         {
-            return StatusCode(StatusCodes.Status502BadGateway, new { message = "Não foi possível iniciar a conexão com o banco." });
+            return Counted("provider_error", StatusCode(StatusCodes.Status502BadGateway, new { message = "Não foi possível iniciar a conexão com o banco." }));
         }
 
         if (created.Id == Guid.Empty || created.InstitutionId != institutionId ||
@@ -291,9 +336,12 @@ public class PolpController(
 
         // A tombstoned provider id is never reused; delayed events must remain discarded.
 
+        // Sandbox (e consentimento reaproveitado) já nasce AUTHORISED e a Polp pode não mandar o
+        // webhook "consents": o backfill vai para a inbox e o worker tenta até as contas existirem.
         if (created.Status == "AUTHORISED" && !localIntegration.SyncedLocally)
-            await EnqueueBackfillAsync(created.Id, localIntegration.Id, ct);
+            await PolpConsentStatusRequests.EnqueueAuthorisedAsync(db, inbox, created.Id, localIntegration.Id, ct);
 
+        PolpCheckMetrics.Connect(reused ? "resumed_existing" : "started");
         return Ok(new
         {
             integrationId = localIntegration.Id,          // id local (usado pelo frontend para acompanhar o status)
@@ -361,44 +409,110 @@ public class PolpController(
         return Ok(result);
     }
 
-    // {id} aqui é o Guid local salvo em PolpIntegration, não o id do consentimento na Polp.
     [HttpGet("integrations/{id:guid}")]
     public async Task<IActionResult> GetIntegrationStatus(Guid id, CancellationToken ct)
     {
-        var local = await db.PolpIntegrations
-            .AsNoTracking()
-            .FirstOrDefaultAsync(p => p.Id == id && p.UserId == UserId && p.Status != PolpDisconnectService.PendingStatus, ct);
+        var local = await FindOwnAsync(id, ct);
+        return local is null ? NotFound() : Ok(await StatusBodyAsync(local, null, ct));
+    }
 
+    [HttpPost("integrations/{id:guid}/status-check")]
+    public async Task<IActionResult> RequestStatusCheck(Guid id, CancellationToken ct)
+    {
+        var local = await FindOwnAsync(id, ct);
         if (local is null) return NotFound();
-
-        string? urlToAuthenticate = null;
-        string? error = null;
-
-        // O webhook "consents" mantém o status local em dia. Só consulta a Polp enquanto o
-        // consentimento ainda não foi autorizado (é o que a tela de conexão acompanha), e no
-        // máximo uma vez por janela.
-        if (local.Status == "AWAITING_AUTHORIZATION" && DateTime.UtcNow - local.UpdatedAt > StatusRefreshWindow)
+        var services = HttpContext?.RequestServices;
+        var result = await PolpConsentStatusRequests.RequestAsync(db, local,
+            PolpConsentStatusRequests.SourceKey(HttpContext?.Connection.RemoteIpAddress, encryption),
+            PolpConsentStatusRequests.Capacity(services?.GetService<IConfiguration>()), DateTime.UtcNow, ct,
+            services?.GetService<ILogger<PolpController>>());
+        var verification = result switch
         {
+            PolpCheckRequest.Queued or PolpCheckRequest.AlreadyQueued => "pending",
+            PolpCheckRequest.UserLimit or PolpCheckRequest.Capacity or PolpCheckRequest.ControlUnavailable => "capacity",
+            PolpCheckRequest.Unavailable => "unavailable",
+            _ => null
+        };
+        return Ok(await StatusBodyAsync(local, null, ct, verification));
+    }
+
+    // A URL de autenticação não é gravada (uso único, só para o navegador), então a consulta é síncrona; mas
+    // ocupa uma vaga da fila de verificações (mesmos limites por consentimento, usuário, origem e total) e
+    // passa pelo circuito e pelo PolpRequestBudget com uma única tentativa HTTP.
+    [HttpPost("integrations/{id:guid}/authorization")]
+    public async Task<IActionResult> ResumeAuthorization(Guid id, CancellationToken ct)
+    {
+        var local = await FindOwnAsync(id, ct);
+        if (local is null) return NotFound();
+        if (local.Status != PolpConsentStatusRequests.AwaitingStatus) return Ok(await StatusBodyAsync(local, null, ct));
+
+        var services = HttpContext?.RequestServices;
+        var logger = services?.GetService<ILogger<PolpController>>();
+        var slot = await PolpConsentStatusRequests.StartResumeAsync(db, local,
+            PolpConsentStatusRequests.SourceKey(HttpContext?.Connection.RemoteIpAddress, encryption),
+            PolpConsentStatusRequests.Capacity(services?.GetService<IConfiguration>()), DateTime.UtcNow, ct, logger);
+        switch (slot.Result)
+        {
+            case PolpCheckRequest.Started:
+                break;
+            case PolpCheckRequest.Unavailable:
+                return CheckUnavailable(PolpCheckCircuit.OpenFor);
+            case PolpCheckRequest.Recent:
+            case PolpCheckRequest.Busy:
+                return TooSoon(PolpConsentStatusRequests.MinInterval, "A autorização está sendo consultada. Tente novamente em instantes.");
+            default:
+                return CheckCapacity(PolpConsentStatusRequests.MinInterval);
+        }
+
+        string? failure = "Interrompida";
+        try
+        {
+            PolpCircuitGate gate;
+            try
+            {
+                gate = await PolpCheckCircuit.EnterAsync(db, DateTime.UtcNow, ct);
+            }
+            catch (PolpCircuitOpenException open)
+            {
+                failure = "Polp indisponível";
+                return CheckUnavailable(open.RetryAt - DateTime.UtcNow);
+            }
+
             PolpConsentDto remote;
             string? institutionName;
             try
             {
-                remote = await polp.GetConsentAsync(local.PolpIntegrationId, ct);
+                using (PolpCallContext.Use(PolpCallClass.Interactive, singleAttempt: true))
+                    remote = await polp.GetConsentAsync(local.PolpIntegrationId, ct);
+                await PolpCheckCircuit.RecordAvailableAsync(db, ct, logger);
                 PolpConsentMetadataService.ValidatePrimary(local, remote);
                 institutionName = remote.Institution?.Name ?? local.InstitutionName
                     ?? await institutionNames.FindAsync(local.InstitutionId, ct);
             }
+            catch (PolpRateLimitedException limited) when (!limited.RequestWasSent)
+            {
+                await PolpCheckCircuit.ReleaseProbeAsync(db, gate, CancellationToken.None);
+                failure = PolpConsentStatusRequests.ExpiredError;
+                return CheckCapacity(limited.RetryAt - DateTime.UtcNow);
+            }
+            catch (Exception ex) when (PolpCheckCircuit.IsOutage(ex, ct))
+            {
+                await PolpCheckCircuit.RecordFailureAsync(db, gate, DateTime.UtcNow, CancellationToken.None, logger);
+                failure = "Polp indisponível";
+                return CheckUnavailable(PolpCheckCircuit.OpenFor);
+            }
             catch (Exception ex) when (PolpFailure.IsProviderFailure(ex, ct) || ex is PolpPermanentException)
             {
-                return StatusCode(StatusCodes.Status502BadGateway, new { message = "Não foi possível consultar o status da conexão." });
+                if (PolpCheckCircuit.IsProviderAnswer(ex)) await PolpCheckCircuit.RecordAvailableAsync(db, CancellationToken.None, logger);
+                else await PolpCheckCircuit.ReleaseProbeAsync(db, gate, CancellationToken.None);
+                failure = "Falha na consulta";
+                return StatusCode(StatusCodes.Status502BadGateway, new { code = "check_failed", message = "Não foi possível consultar o status da conexão." });
             }
 
-            // Condicional: a desconexão pode ter marcado DISCONNECT_PENDING durante a consulta.
-            // A URL de autenticação vai direto pro navegador e não é gravada: é de uso único.
             var enrichmentPending = PolpSyncService.HasEnrichmentPending(remote.Flags);
             var now = DateTime.UtcNow;
             var updated = await db.PolpIntegrations
-                .Where(p => p.Id == local.Id && p.UserId == UserId && p.Status == "AWAITING_AUTHORIZATION" && p.UpdatedAt == local.UpdatedAt)
+                .Where(p => p.Id == local.Id && p.UserId == UserId && p.Status == PolpConsentStatusRequests.AwaitingStatus && p.UpdatedAt == local.UpdatedAt)
                 .ExecuteUpdateAsync(u => u
                     .SetProperty(p => p.Status, remote.Status)
                     .SetProperty(p => p.ExecutionStatus, remote.ExecutionStatus)
@@ -406,28 +520,46 @@ public class PolpController(
                     .SetProperty(p => p.EnrichmentPending, enrichmentPending)
                     .SetProperty(p => p.InstitutionName, institutionName)
                     .SetProperty(p => p.UpdatedAt, now), ct);
-            if (updated == 0) return NotFound();
+            failure = null;
+            if (updated == 0)
+            {
+                var current = await FindOwnAsync(id, ct);
+                return current is null ? NotFound() : Ok(await StatusBodyAsync(current, null, ct));
+            }
 
+            if (PolpAuthorizationEnd.IsEnded(remote.Status))
+                await PolpAuthorizationEnd.SuspendAsync(db, now, ct, local.Id);
             local.Status = remote.Status;
             local.ExecutionStatus = remote.ExecutionStatus;
-            urlToAuthenticate = remote.UrlToAuthenticate;
-            error = remote.Status == "REJECTED" ? "A autorização foi recusada pelo banco." : null;
-
             if (local.Status == "AUTHORISED" && !local.SyncedLocally)
-                await EnqueueBackfillAsync(local.PolpIntegrationId, local.Id, ct);
-            else if (local.Status == "AUTHORISED")
-            {
-                await inbox.EnqueueAsync(new(PolpInternalEvents.ConsentMetadata, "consents", local.PolpIntegrationId.ToString("D"), null), ct);
-                if (await InvestmentHolder.AllowsAsync(db, local.UserId, ct))
-                    await inbox.EnqueueAsync(new(PolpInternalEvents.InvestmentDiscovery, "integrations", local.Id.ToString("D"), null), ct);
-            }
-        }
+                await PolpConsentStatusRequests.EnqueueAuthorisedAsync(db, inbox, local.PolpIntegrationId, local.Id, ct);
 
-        // Mapeia os status da Polp para os estados que o frontend já conhece.
-        var mappedStatus = local.Status switch
+            var url = local.Status == PolpConsentStatusRequests.AwaitingStatus ? remote.UrlToAuthenticate : null;
+            return Ok(await StatusBodyAsync(local, url, ct));
+        }
+        finally
         {
-            "AWAITING_AUTHORIZATION" => "waiting_user_input",
-            // Autorizado, mas a Polp ainda está importando os dados da instituição.
+            await PolpConsentStatusRequests.FinishResumeAsync(db, slot, failure, logger);
+        }
+    }
+
+    private Task<PolpIntegration?> FindOwnAsync(Guid id, CancellationToken ct) =>
+        db.PolpIntegrations.AsNoTracking()
+            .FirstOrDefaultAsync(p => p.Id == id && p.UserId == UserId && p.Status != PolpDisconnectService.PendingStatus, ct);
+
+    private async Task<object> StatusBodyAsync(PolpIntegration local, string? urlToAuthenticate, CancellationToken ct, string? verification = null)
+    {
+        var consentId = local.PolpIntegrationId.ToString("D");
+        var syncFailed = local.Status == "AUTHORISED" && !local.SyncedLocally
+            && await db.PolpWebhookEvents.AnyAsync(e => e.Event == PolpInternalEvents.Backfill && e.ResourceId == consentId
+                && e.Status == PolpWebhookEventStatus.Dead, ct)
+            && !await db.PolpWebhookEvents.AnyAsync(e => e.Event == PolpInternalEvents.Backfill && e.ResourceId == consentId
+                && (e.Status == PolpWebhookEventStatus.Pending || e.Status == PolpWebhookEventStatus.Processing), ct);
+
+        var status = local.Status switch
+        {
+            PolpConsentStatusRequests.AwaitingStatus => "waiting_user_input",
+            "AUTHORISED" when syncFailed => "sync_failed",
             "AUTHORISED" when local.ExecutionStatus == "AWAITING_RESOURCES" || !local.SyncedLocally => "syncing",
             "AUTHORISED" => "active",
             "REJECTED" => "login_error",
@@ -436,13 +568,70 @@ public class PolpController(
             _ => "unknown"
         };
 
-        return Ok(new
+        if (local.Status == PolpConsentStatusRequests.AwaitingStatus)
+            verification ??= await VerificationStateAsync(consentId, ct);
+
+        return new
         {
-            status = mappedStatus,
+            status,
             rawStatus = local.Status,
-            error,
+            authorised = local.Status == "AUTHORISED",
+            verification = local.Status == PolpConsentStatusRequests.AwaitingStatus ? verification : null,
+            error = local.Status == "REJECTED" ? "A autorização foi recusada pelo banco." : null,
             urlToAuthenticate
-        });
+        };
+    }
+
+    // Só o estado da verificação para a tela: nunca o erro técnico gravado na fila.
+    private async Task<string?> VerificationStateAsync(string consentId, CancellationToken ct)
+    {
+        var now = DateTime.UtcNow;
+        var last = await db.PolpWebhookEvents.AsNoTracking()
+            .Where(e => e.Event == PolpInternalEvents.ConsentStatus && e.ResourceId == consentId)
+            .OrderByDescending(e => e.ReceivedAt)
+            .Select(e => new { e.Status, e.LastError, e.ProcessedAt })
+            .FirstOrDefaultAsync(ct);
+        if (last?.Status is PolpWebhookEventStatus.Pending or PolpWebhookEventStatus.Processing) return "pending";
+        if (await PolpCheckCircuit.IsOpenAsync(db, now, ct)) return "unavailable";
+        if (last?.Status == PolpWebhookEventStatus.Dead && last.ProcessedAt > now - PolpConsentStatusRequests.Validity)
+            return last.LastError == PolpConsentStatusRequests.ExpiredError ? "capacity" : "unavailable";
+        return null;
+    }
+
+    private ObjectResult CheckCapacity(TimeSpan retryAfter) =>
+        Unavailable(retryAfter, "capacity", "Muitas verificações em andamento no momento. Tente novamente em instantes.");
+
+    private ObjectResult CheckUnavailable(TimeSpan retryAfter) =>
+        Unavailable(retryAfter, "provider_unavailable", "O serviço de conexão bancária está temporariamente indisponível. Tente novamente em instantes.");
+
+    private ObjectResult Unavailable(TimeSpan retryAfter, string code, string message)
+    {
+        var seconds = Math.Max(1, (int)Math.Ceiling(retryAfter.TotalSeconds));
+        Response.Headers.RetryAfter = seconds.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        return StatusCode(StatusCodes.Status503ServiceUnavailable, new { code, message, retryAfterSeconds = seconds });
+    }
+
+    private static readonly (string Key, TimeSpan Spacing, int Burst) BalanceRoute =
+        (PolpBalanceSyncLimiter.GlobalKey, PolpRequestBudget.RouteSpacing, PolpRequestBudget.RouteBurst);
+
+    private string? RequestSourceKey() => PolpConsentStatusRequests.SourceKey(HttpContext?.Connection.RemoteIpAddress, encryption);
+
+    private ILogger? Logger => HttpContext?.RequestServices.GetService<ILogger<PolpController>>();
+
+    private ObjectResult BalanceBusy() =>
+        Unavailable(PolpConsentStatusRequests.MinInterval, "capacity", "Muitas atualizações de saldo em andamento no momento. Tente novamente em instantes.");
+
+    private static T Counted<T>(string result, T response)
+    {
+        PolpCheckMetrics.Connect(result);
+        return response;
+    }
+
+    private ObjectResult TooSoon(TimeSpan retryAfter, string message)
+    {
+        var seconds = Math.Max(1, (int)Math.Ceiling(retryAfter.TotalSeconds));
+        Response.Headers.RetryAfter = seconds.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        return StatusCode(StatusCodes.Status429TooManyRequests, new { message, retryAfterSeconds = seconds });
     }
 
     // Atualização de saldo a pedido do usuário. É a única consulta "na hora" que sobrou: o resto
@@ -460,7 +649,24 @@ public class PolpController(
             return NotFound();
         if (!await db.PolpIntegrations.AnyAsync(p => p.UserId == UserId && p.PolpIntegrationId == account.PolpIntegrationId && p.Status == "AUTHORISED", ct))
             return NotFound();
+        if (!await PolpBalanceSyncLimiter.AccountWindowOpenAsync(db, account.Id, DateTime.UtcNow, ct))
+            return BalanceSyncTooSoon(PolpBalanceSyncLimiter.AccountWindow);
 
+        var slot = await PolpInteractiveSlots.TryAcquireAsync(db, "balance", UserId, RequestSourceKey(), PolpConsentStatusRequests.ResumeLease,
+            BalanceRoute, DateTime.UtcNow, ct, Logger);
+        if (!slot.Acquired) return BalanceBusy();
+        try
+        {
+            return await SyncBalanceCoreAsync(account, remoteId, ct);
+        }
+        finally
+        {
+            await PolpInteractiveSlots.ReleaseAsync(db, slot, Logger);
+        }
+    }
+
+    private async Task<IActionResult> SyncBalanceCoreAsync(BankAccount account, Guid remoteId, CancellationToken ct)
+    {
         if (await PolpBalanceSyncLimiter.TryReserveAsync(db, account.Id, DateTime.UtcNow, ct) is { } retryAfter)
             return BalanceSyncTooSoon(retryAfter);
 
@@ -512,6 +718,21 @@ public class PolpController(
             .ToList();
         if (accounts.Count == 0) return NotFound();
 
+        var slot = await PolpInteractiveSlots.TryAcquireAsync(db, "balance", UserId, RequestSourceKey(),
+            PolpConsentStatusRequests.ResumeLease * accounts.Count, BalanceRoute, DateTime.UtcNow, ct, Logger);
+        if (!slot.Acquired) return BalanceBusy();
+        try
+        {
+            return await SyncConnectionBalanceCoreAsync(integration, accounts, ct);
+        }
+        finally
+        {
+            await PolpInteractiveSlots.ReleaseAsync(db, slot, Logger);
+        }
+    }
+
+    private async Task<IActionResult> SyncConnectionBalanceCoreAsync(PolpIntegration integration, List<BankAccount> accounts, CancellationToken ct)
+    {
         var due = new List<BankAccount>();
         var shortestWait = PolpBalanceSyncLimiter.AccountWindow;
         foreach (var account in accounts)
@@ -609,17 +830,6 @@ public class PolpController(
             localDataDeleted = true,
             providerDeletion = outcome == RemoteDeletionOutcome.Requested ? "requested" : "pending"
         });
-    }
-
-    // Sandbox (e consentimento reaproveitado) já nasce AUTHORISED e a Polp pode não mandar o
-    // webhook "consents": o backfill vai para a inbox e o worker tenta até as contas existirem.
-    private async Task EnqueueBackfillAsync(Guid consentId, Guid integrationId, CancellationToken ct)
-    {
-        await inbox.EnqueueAsync(new(PolpInternalEvents.Backfill, "consents", consentId.ToString("D"), null), ct);
-        // Independent inbox items: an account/card failure must not prevent investment discovery.
-        await inbox.EnqueueAsync(new(PolpInternalEvents.ConsentMetadata, "consents", consentId.ToString("D"), null), ct);
-        if (await InvestmentHolder.AllowsIntegrationAsync(db, integrationId, ct))
-            await inbox.EnqueueAsync(new(PolpInternalEvents.InvestmentDiscovery, "integrations", integrationId.ToString("D"), null), ct);
     }
 
     private static string ResolveTextColor(string? hexColor)

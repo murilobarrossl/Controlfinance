@@ -1,3 +1,4 @@
+import usePhoneLayout from "../../../hooks/usePhoneLayout.js";
 import { useMemo, useState } from "react";
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from "recharts";
 import CurrencyInput from "../../../components/ui/CurrencyInput/CurrencyInput.jsx";
@@ -19,7 +20,8 @@ const COMPARE_TERMS = [12, 24, 36, 48, 60];
 // Simulador de financiamento/consórcio pela Tabela Price, calculado enquanto o usuário digita.
 // Além da parcela, mostra pra onde o dinheiro vai (juros x dívida abatida) e como o prazo muda o
 // custo, que é o que costuma faltar numa proposta de banco: só a parcela aparece em destaque.
-export default function FinancingSimulator() {
+export default function FinancingSimulator({ hidden = false }) {
+  const phone = usePhoneLayout();
   const [form, setForm] = useState(EMPTY_FORM);
   const colors = { ...CHART_COLORS, principal: CHART_COLORS.neutral, interest: CHART_COLORS.expense };
   const set = (field) => (e) => setForm((prev) => ({ ...prev, [field]: e.target.value }));
@@ -66,6 +68,7 @@ export default function FinancingSimulator() {
     };
   }, [rateInformed, financedAmount, monthlyRate, installmentsCount, narrowChart]);
 
+  if (hidden) return null;
   return (
     <section className="investimentos__section" aria-labelledby="investimentos-financing-title">
       <div className="investimentos__section-head">
@@ -156,7 +159,7 @@ export default function FinancingSimulator() {
                       tickFormatter={(v) => (narrowChart ? formatAxisCurrency(v) : formatCurrency(v))}
                       width={narrowChart ? 62 : 76}
                     />
-                    <Tooltip
+                    <Tooltip trigger={phone ? "click" : "hover"}
                       formatter={(value) => formatCurrency(value)}
                       contentStyle={TOOLTIP_STYLE}
                       labelStyle={{ color: colors.label }}

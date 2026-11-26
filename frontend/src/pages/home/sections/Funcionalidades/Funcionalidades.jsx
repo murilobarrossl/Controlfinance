@@ -1,3 +1,4 @@
+import usePhoneLayout from "../../../../hooks/usePhoneLayout.js";
 import SectionHeading from "../../../../components/ui/SectionHeading/SectionHeading.jsx";
 import {
   WalletIcon,
@@ -11,6 +12,7 @@ import {
   HistoryIcon,
   ShieldIcon,
 } from "../../../../components/ui/icons/FeatureIcons.jsx";
+import useReveal from "../../useReveal.js";
 import "./Funcionalidades.css";
 
 const GRUPOS = [
@@ -78,7 +80,60 @@ const GRUPOS = [
   },
 ];
 
+const PASSOS = [
+  "A autorização acontece no banco. Sua senha fica com ele.",
+  "O histórico das contas e dos cartões chega pelo Open Finance.",
+  "Consulte as movimentações por mês ou categoria.",
+];
+
+const ITENS_CELULAR = [
+  { titulo: "Cartões", descricao: "Confira fatura, gastos e limite de cada cartão.", Icon: CardIcon },
+  { titulo: "Vencimentos", descricao: "Receba por e-mail os lembretes das contas a vencer.", Icon: BellIcon },
+  {
+    titulo: "Organização para PF e PJ",
+    descricao: "Acompanhe receitas, despesas e patrimônio nos relatórios. Use as metas para planejar os próximos passos das suas finanças ou do seu negócio.",
+    Icon: ChartIcon,
+  },
+];
+
+function FuncionalidadesCelular() {
+  const [flowRef, reveal] = useReveal();
+  return (
+    <section id="funcionalidades" className="funcionalidades">
+      <SectionHeading title="Funcionalidades" />
+      <article ref={flowRef} className="funcionalidades__flow" data-reveal={reveal}>
+        <div className="funcionalidades__flow-head">
+          <span className="funcionalidades__chip" aria-hidden="true"><SyncIcon /></span>
+          <h3>Suas contas conectadas</h3>
+        </div>
+        <ol className="funcionalidades__steps">
+          {PASSOS.map((passo) => (
+            <li key={passo}>{passo}</li>
+          ))}
+        </ol>
+        <p className="funcionalidades__trust">
+          <ShieldIcon />
+          <span>Os dados do painel são cifrados e você pode baixá-los, desconectar bancos ou excluir sua conta.</span>
+        </p>
+      </article>
+      <ul className="funcionalidades__bento">
+        {ITENS_CELULAR.map(({ titulo, descricao, Icon }) => (
+          <li key={titulo}>
+            <span className="funcionalidades__chip" aria-hidden="true"><Icon /></span>
+            <div>
+              <h3>{titulo}</h3>
+              <p>{descricao}</p>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 export default function Funcionalidades() {
+  const phone = usePhoneLayout();
+  if (phone) return <FuncionalidadesCelular />;
   return (
     <section id="funcionalidades" className="funcionalidades">
       <SectionHeading title="Funcionalidades" />

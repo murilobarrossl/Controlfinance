@@ -17,7 +17,7 @@ function cycleNote(card) {
   return null;
 }
 
-export default function CardDetail({ id, card, bankName }) {
+export default function CardDetail({ as: Container = "li", id, card, bankName }) {
   const { hasLimit, available, usagePercent, overLimit, overAmount } = cardLimits(card);
   const pastDue = isInvoiceOverdue(card);
   const cycle = cycleNote(card);
@@ -26,7 +26,7 @@ export default function CardDetail({ id, card, bankName }) {
   const titleId = `${id}-titulo`;
 
   return (
-    <li id={id} className="cartoes__detail" aria-labelledby={titleId}>
+    <Container id={id} className="cartoes__detail" aria-labelledby={titleId}>
       <header className="cartoes__detail-head">
         <div className="cartoes__detail-identity">
           <h3 id={titleId} className="cartoes__detail-title">{card.name}</h3>
@@ -87,6 +87,6 @@ export default function CardDetail({ id, card, bankName }) {
           </dl>
         </div>
       </div>
-    </li>
+    </Container>
   );
 }

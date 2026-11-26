@@ -58,3 +58,10 @@
     padding: 2.5rem 1.25rem 3.5rem;
   }
 }
+
+@media (max-width: 44em) {
+  .legal-page__content { padding: 1.4rem var(--gutter) 2.5rem; overflow-wrap: anywhere; }
+  .legal-page__content .section-heading { margin-bottom: .65rem; }
+  .legal-page__content h2 { margin-top: 1.4rem; }
+  .legal-page__back { display: inline-flex; align-items: center; min-height: 44px; }
+}

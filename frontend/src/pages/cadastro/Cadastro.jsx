@@ -1,3 +1,4 @@
+import usePhoneLayout from "../../hooks/usePhoneLayout.js";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import Button from "../../components/ui/Button/Button.jsx";
@@ -13,6 +14,8 @@ import "./Cadastro.css";
 import usePageTitle from "../../hooks/usePageTitle.js";
 
 export default function RegisterPage() {
+  const phone = usePhoneLayout();
+  const FormTitle = phone ? "h1" : "h2";
   usePageTitle("Criar conta");
   const navigate = useNavigate();
   const { login: startSession } = useAuth();
@@ -131,17 +134,17 @@ export default function RegisterPage() {
           </Link>
         </div>
 
-        <div className="register__intro-body">
+        {!phone && <div className="register__intro-body">
           <h1 className="register__title">
             Crie sua conta e comece a planejar
           </h1>
-        </div>
+        </div>}
       </aside>
 
       <main className="register__panel">
         <form className="register__card" onSubmit={handleSubmit} aria-busy={submitting}>
           <div className="register__card-head">
-            <h2 className="register__card-title">Criar conta</h2>
+            <FormTitle className="register__card-title">Criar conta</FormTitle>
             <p className="register__card-subtitle">
               Já tem conta?{" "}
               <Link to="/loginemail" className="register__link">
@@ -151,6 +154,7 @@ export default function RegisterPage() {
           </div>
 
           <div className="register__group">
+            {phone && <h2 className="register__group-title">Seus dados</h2>}
             <div className="register__field">
               <label htmlFor="register-name" className="register__field-label">Nome</label>
               <input
@@ -202,6 +206,7 @@ export default function RegisterPage() {
           </div>
 
           <div className="register__group">
+            {phone && <h2 className="register__group-title">Senha de acesso</h2>}
             <div className="register__field">
               <label htmlFor="register-password" className="register__field-label">Senha</label>
               <div className="register__password-wrapper">

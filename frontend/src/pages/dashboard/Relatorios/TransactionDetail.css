@@ -390,3 +390,13 @@
 .tx-detail__amount--expense {
   color: var(--color-expense);
 }
+
+@media (max-width: 44em) {
+  .tx-detail__header { flex-direction: column; gap: .85rem; }
+  .tx-detail__identity { flex-basis: auto; }
+  .tx-detail__header-end--card { margin-inline-start: 0; }
+  .tx-detail__columns { gap: 1rem; }
+  .tx-detail__row { grid-template-columns: minmax(5.5rem, .8fr) minmax(0, 1.2fr); gap: .65rem; }
+  .tx-detail__value { text-align: end; overflow-wrap: anywhere; }
+  .tx-detail__back { min-height: 44px; }
+}

@@ -238,7 +238,12 @@ public class PlanningController(AppDbContext db) : ApiControllerBase
             .Where(g => g.UserId == UserId)
             .OrderByDescending(g => g.CreatedAt)
             .ToListAsync(ct);
-        var allocations = await db.PlanningAllocations.AsNoTracking().Where(a => a.UserId == UserId).ToListAsync(ct);
+        var available = db.PolpIntegrations.Where(p => p.UserId == UserId && p.Status != PolpDisconnectService.PendingStatus
+            && !PolpAuthorizationEnd.EndedStatuses.Contains(p.Status)).Select(p => p.Id);
+        var allocations = await db.PlanningAllocations.AsNoTracking().Where(a => a.UserId == UserId
+                && (a.ImportedInvestmentId == null || db.ImportedInvestments.Any(i => i.Id == a.ImportedInvestmentId && available.Contains(i.IntegrationId)))
+                && (a.ImportedReservedBalanceId == null || db.ImportedReservedBalances.Any(r => r.Id == a.ImportedReservedBalanceId && available.Contains(r.IntegrationId))))
+            .ToListAsync(ct);
         var rateProfiles = await db.InvestmentRateProfiles
             .AsNoTracking()
             .Where(p => p.UserId == UserId)

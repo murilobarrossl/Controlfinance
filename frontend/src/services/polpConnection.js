@@ -1,11 +1,17 @@
-import { getIntegrationStatus } from "../api/polp.js";
+import { getIntegrationStatus, requestIntegrationStatusCheck } from "../api/polp.js";
 
 // Mesmo nome usado por clearLocalDataFor (utils/authToken.js).
 const PENDING_KEY = "pendingPolpIntegrationId";
-// A Polp sincroniza contas/transações de forma assíncrona depois da autenticação -
-// isso pode levar bem mais que alguns segundos, então damos uma folga generosa (5min).
+export const BANK_CONNECTIONS_CHANGED = "cf:bank-connections-changed";
+export const FAILED_AUTHORIZATION_STATUSES = ["login_error", "outdated", "revoked"];
+
+function announceChange() {
+  window.dispatchEvent(new Event(BANK_CONNECTIONS_CHANGED));
+}
+
 const POLL_MAX_ATTEMPTS = 100;
 const POLL_INTERVAL_MS = 3000;
+const RETURN_CHECK_GAP_MS = 2000;
 
 export function wait(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -23,32 +29,53 @@ function clearPendingIntegrationId() {
   localStorage.removeItem(PENDING_KEY);
 }
 
-// Acompanha o status da conexão até ficar ativa, dar erro/rejeição ou esgotar as tentativas.
-// Retorna "active" | "login_error" | "timeout" | "cancelled". O backend dispara a carga inicial dos dados sozinho
-// quando o consentimento é autorizado ("syncing" até ela terminar), então aqui não há nada a pedir.
-export async function watchPolpConnection(integrationId, { isCancelled = () => false } = {}) {
-  for (let attempt = 0; attempt < POLL_MAX_ATTEMPTS && !isCancelled(); attempt++) {
-    try {
-      const status = await getIntegrationStatus(integrationId);
+export function isAuthorised(status) {
+  return status?.authorised === true || ["syncing", "active", "sync_failed"].includes(status?.status);
+}
 
-      if (status?.status === "active") {
-        clearPendingIntegrationId();
-        return "active";
+// O status lido aqui é o do nosso banco; a Polp só é consultada quando o usuário volta para esta aba
+// (o backend limita a frequência por consentimento). Termina na autorização, sem esperar a importação.
+// Retorna "authorised" | "login_error" | "timeout" | "cancelled".
+export async function watchPolpConnection(integrationId, { isCancelled = () => false, onStatus = () => {} } = {}) {
+  let lastCheck = 0;
+  const onReturn = () => {
+    if (document.visibilityState !== "visible" || Date.now() - lastCheck < RETURN_CHECK_GAP_MS) return;
+    lastCheck = Date.now();
+    requestIntegrationStatusCheck(integrationId).then(onStatus).catch(() => {});
+  };
+  window.addEventListener("focus", onReturn);
+  document.addEventListener("visibilitychange", onReturn);
+
+  try {
+    for (let attempt = 0; attempt < POLL_MAX_ATTEMPTS && !isCancelled(); attempt++) {
+      try {
+        const status = await getIntegrationStatus(integrationId);
+        onStatus(status);
+
+        if (isAuthorised(status)) {
+          clearPendingIntegrationId();
+          announceChange();
+          return "authorised";
+        }
+
+        if (FAILED_AUTHORIZATION_STATUSES.includes(status?.status)) {
+          clearPendingIntegrationId();
+          announceChange();
+          return "login_error";
+        }
+      } catch (err) {
+        if (err?.status === 404) {
+          clearPendingIntegrationId();
+          return "login_error";
+        }
       }
 
-      if (["login_error", "outdated", "revoked"].includes(status?.status)) {
-        clearPendingIntegrationId();
-        return "login_error";
-      }
-    } catch {
-      // ignora falhas pontuais de rede e tenta de novo até esgotar as tentativas
+      await wait(POLL_INTERVAL_MS);
     }
-
-    await wait(POLL_INTERVAL_MS);
+  } finally {
+    window.removeEventListener("focus", onReturn);
+    document.removeEventListener("visibilitychange", onReturn);
   }
 
-  if (isCancelled()) return "cancelled";
-
-  clearPendingIntegrationId();
-  return "timeout";
+  return isCancelled() ? "cancelled" : "timeout";
 }

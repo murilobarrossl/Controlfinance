@@ -8,18 +8,24 @@ namespace ControlFinance.API.Services;
 // Saldo sob demanda (POST /accounts/{id}/balance/sync). A Polp limita essa rota a 30 req/min por cliente,
 // somando todos os usuários; passar disso devolve 429, e o 429 vira cooldown global (PolpApiCooldownStore)
 // que pausa também a inbox de todos. Por isso a reserva é feita no banco, valendo para todas as instâncias:
-// uma janela por conta e um limitador global (GCRA) no ritmo documentado. Mesma tabela do cooldown, só
+// uma janela por conta e um limitador global (GCRA) no ritmo documentado, com a margem do PolpRequestBudget. Mesma tabela do cooldown, só
 // com chaves derivadas (sem id de usuário em claro).
 public static class PolpBalanceSyncLimiter
 {
     public static readonly TimeSpan AccountWindow = TimeSpan.FromMinutes(1);
-    private static readonly TimeSpan Spacing = TimeSpan.FromSeconds(2);
-    private static readonly TimeSpan Burst = TimeSpan.FromMinutes(1) - Spacing;
+    private static readonly TimeSpan Spacing = PolpRequestBudget.RouteSpacing;
+    private static readonly TimeSpan Burst = Spacing * (PolpRequestBudget.RouteBurst - 1);
     public const string KeyPrefix = "balance-sync:";
-    private const string GlobalKey = KeyPrefix + "global";
+    public const string GlobalKey = KeyPrefix + "global";
 
     private static string AccountKey(Guid accountId) =>
         KeyPrefix + Convert.ToHexString(SHA256.HashData(accountId.ToByteArray()))[..40];
+
+    public static Task<bool> AccountWindowOpenAsync(AppDbContext db, Guid accountId, DateTime now, CancellationToken ct)
+    {
+        var key = AccountKey(accountId);
+        return db.PolpApiCooldowns.AsNoTracking().AllAsync(x => x.ClientKey != key || x.RetryAt <= now, ct);
+    }
 
     /// <summary>Nulo quando a chamada foi reservada; senão, quanto esperar.</summary>
     public static async Task<TimeSpan?> TryReserveAsync(AppDbContext db, Guid accountId, DateTime now, CancellationToken ct)

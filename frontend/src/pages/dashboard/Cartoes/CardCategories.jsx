@@ -1,6 +1,8 @@
-import { useEffect, useMemo, useState } from "react";
+import usePhoneLayout from "../../../hooks/usePhoneLayout.js";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useSearchParams } from "react-router";
 import { getCardCategoryExpenses } from "../../../api/creditCards.js";
+import { ChevronDownIcon } from "../../../components/ui/icons/FeatureIcons.jsx";
 import Pager from "../../../components/ui/Pager/Pager.jsx";
 import { useAccount } from "../../../context/AccountContext.jsx";
 import CategoryDonutChart from "../../../components/charts/CategoryDonutChart.jsx";
@@ -9,9 +11,9 @@ import MonthNavigator from "../../../components/ui/MonthNavigator/MonthNavigator
 import useMonthPeriod, { periodParams } from "../../../hooks/useMonthPeriod.js";
 import Skeleton from "../../../components/ui/Skeleton/Skeleton.jsx";
 import { CategoryList } from "../Categorias/CategoryRows.jsx";
-import { cardPickerOption } from "../../../utils/cardBrand.js";
+import { cardPickerOptions } from "../../../utils/cardBrand.js";
 import { donutSliceColors } from "../../../utils/categoryColors.js";
-import { formatCurrency, formatDate } from "../../../utils/financeMath.js";
+import { formatCurrency, formatDate, formatPercentage } from "../../../utils/financeMath.js";
 import CardTransactionRow from "./CardTransactionRow.jsx";
 import "../Categorias/Categorias.css";
 import "./CardCategories.css";
@@ -37,6 +39,8 @@ function useExpenses(query, refreshKey) {
 }
 
 export default function CardCategories({ cards, brandOf }) {
+  const phone = usePhoneLayout();
+  const categoryMenu = useRef(null);
   const [params, setParams] = useSearchParams();
   const location = useLocation();
   const { dataRefreshKey } = useAccount();
@@ -102,17 +106,7 @@ export default function CardCategories({ cards, brandOf }) {
     setParams(next, { replace: true, state: location.state });
   }
 
-  const options = cards.map((card) => {
-    const option = cardPickerOption(card, brandOf(card));
-    const digits = card.number && String(card.number).replace(/\D/g, "").slice(-4);
-    return { ...option, subtitle: [option.subtitle, digits && `final ${digits}`].filter(Boolean).join(" · ") };
-  });
-  const labels = options.map((o) => o.title + " · " + o.subtitle);
-  options.forEach((option, index) => {
-    if (labels.indexOf(labels[index]) !== labels.lastIndexOf(labels[index])) {
-      option.subtitle += ` · Cartão ${index + 1}`;
-    }
-  });
+  const options = cardPickerOptions(cards, brandOf);
   if (cardId && !available) options.unshift({ value: cardId, title: "Cartão indisponível" });
 
   if (!cards.length) return <p className="cartoes__hint">Nenhum cartão sincronizado.</p>;
@@ -131,10 +125,22 @@ export default function CardCategories({ cards, brandOf }) {
         : <>
           <div className="card-categories__distribution">
             <div className="card-categories__chart">
-              <CategoryDonutChart height={224} data={ready.categories} showLegend={false} formatValue={formatCurrency}
+              <CategoryDonutChart height={phone ? 152 : 224} data={ready.categories} showLegend={false} formatValue={formatCurrency}
                 centerLabel={formatCurrency(ready.total)} onSliceClick={toggle} />
             </div>
-            <CategoryList data={ready.categories} activeName={activeName} onSelect={toggle} />
+            {phone ? (
+              <details className="mobile-disclosure card-categories__choices" ref={categoryMenu}>
+                <summary>
+                  <span>{active ? `${active.name} · ${formatPercentage(active.percentage)}` : "Selecionar categoria"}</span>
+                  <ChevronDownIcon />
+                </summary>
+                <CategoryList data={ready.categories} activeName={activeName} onSelect={(name) => {
+                  toggle(name);
+                  categoryMenu.current.open = false;
+                  categoryMenu.current.querySelector("summary").focus();
+                }} />
+              </details>
+            ) : <CategoryList data={ready.categories} activeName={activeName} onSelect={toggle} />}
           </div>
           {active && <section className="categorias__section" aria-label={active.name}>
             <header className="categorias__section-head">

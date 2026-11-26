@@ -1,3 +1,4 @@
+import { MobileDisclosure } from "../../../components/ui/MobileViews/MobileViews.jsx";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router";
 import BusinessModule from "./BusinessModule.jsx";
@@ -93,26 +94,29 @@ export default function FolhaPagamento() {
                   onChange={(e) => setSearchInput(e.target.value)}
                   autoComplete="off"
                 />
-                <PaymentFilter
-                  label="Filtrar por pagamento neste mês"
-                  options={PAYMENT_FILTERS}
-                  value={payment}
-                  onChange={setPayment}
-                />
-                <StatusFilter options={STATUS_FILTERS} value={status} onChange={setStatus} />
-                {departments.length > 0 && (
-                  <label className="registry__select">
-                    <span className="visually-hidden">Filtrar por departamento</span>
-                    <select value={department} onChange={(e) => setDepartment(e.target.value)}>
-                      <option value="">Todos os departamentos</option>
-                      {departments.map((d) => (
-                        <option key={d} value={d}>
-                          {d}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                )}
+                <MobileDisclosure label={["Filtros", STATUS_FILTERS.find((option) => option.value === status)?.label,
+                  PAYMENT_FILTERS.find((option) => payment && option.value === payment)?.label, department].filter(Boolean).join(" · ")}>
+                  <PaymentFilter
+                    label="Filtrar por pagamento neste mês"
+                    options={PAYMENT_FILTERS}
+                    value={payment}
+                    onChange={setPayment}
+                  />
+                  <StatusFilter options={STATUS_FILTERS} value={status} onChange={setStatus} />
+                  {departments.length > 0 && (
+                    <label className="registry__select">
+                      <span className="visually-hidden">Filtrar por departamento</span>
+                      <select value={department} onChange={(e) => setDepartment(e.target.value)}>
+                        <option value="">Todos os departamentos</option>
+                        {departments.map((d) => (
+                          <option key={d} value={d}>
+                            {d}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
+                </MobileDisclosure>
               </div>
             )}
 
@@ -164,7 +168,7 @@ export default function FolhaPagamento() {
                                 <td className="registry__muted">{employee.role}</td>
                                 <td className="registry__muted registry__col--optional">{employee.department || "—"}</td>
                                 <td className="registry__muted registry__col--optional">{formatDateOnly(employee.admissionDate)}</td>
-                                <td className="biz-table__numeric registry__amount">{formatCurrency(employee.grossSalary)}</td>
+                                <td data-label="Salário bruto" className="biz-table__numeric registry__amount">{formatCurrency(employee.grossSalary)}</td>
                                 <PaidAmountCell status={employee.paymentStatus} amount={employee.bankPaidAmount} />
                                 <td>
                                   <StatusPill status={statusInfo.pill}>{statusInfo.label}</StatusPill>

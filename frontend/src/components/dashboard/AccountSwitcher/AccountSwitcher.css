@@ -489,3 +489,43 @@
   font-size: 0.72rem;
   white-space: nowrap;
 }
+
+@media (max-width: 44em) {
+  .dashboard-toolbar .account-switcher__menu {
+    width: min(23rem, calc(100vw - 2 * var(--dash-gutter)));
+    max-height: min(52dvh, 24rem);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .account-switcher__option, .account-switcher__actions-item, .account-switcher__actions-trigger { min-height: 44px; }
+  .account-switcher__actions-trigger { width: 44px; }
+}
+@media (max-width: 44em) {
+  .dashboard-toolbar .account-switcher__trigger { display: grid; grid-template-columns: auto minmax(0,1fr) auto auto; gap: .1rem .5rem; text-align: start; border-radius: .65rem; min-height: 44px; }
+  .dashboard-toolbar .account-switcher__trigger .account-switcher__kind { grid-column: 2 / 4; grid-row: 2; justify-self: start; background: none; padding: 0; color: var(--color-text-secondary); }
+  .dashboard-toolbar .account-switcher__trigger .account-switcher__name { max-width: none; }
+  .dashboard-toolbar .account-switcher__trigger .account-switcher__chevron { grid-column: 4; grid-row: 1 / 3; }
+}
+
+@media (max-width: 44em) {
+  .dashboard-toolbar .account-switcher__trigger--compact {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+  .dashboard-toolbar .account-switcher__trigger--compact .account-switcher__chevron {
+    grid-area: auto;
+  }
+  .account-switcher__identity {
+    display: grid;
+    gap: .1rem;
+    min-width: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    line-height: 1.3;
+  }
+  .account-switcher__identity small {
+    font-size: .78rem;
+    font-weight: 400;
+    color: var(--color-text-secondary);
+    text-wrap: pretty;
+  }
+}

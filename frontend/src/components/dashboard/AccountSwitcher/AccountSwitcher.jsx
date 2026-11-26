@@ -11,13 +11,33 @@ function Dot({ color }) {
   return <span className="account-switcher__dot" style={{ backgroundColor: color ?? "var(--color-border-strong)" }} />;
 }
 
-function ItemLabel({ item }) {
+function ItemLabel({ item, compact = false }) {
+  const number = compact ? item.maskedNumber ?? item.number : item.number;
+  const showKind = !compact || !item.name.toLocaleLowerCase("pt-BR").includes(item.kindLabel?.toLocaleLowerCase("pt-BR"));
   return (
     <>
       <span className="account-switcher__name">{item.name}</span>
-      {item.number && <span className="account-switcher__number">{item.number}</span>}
-      <span className="account-switcher__kind">{item.kindLabel}</span>
+      {number && <span className="account-switcher__number">{number}</span>}
+      {showKind && <span className="account-switcher__kind">{item.kindLabel}</span>}
     </>
+  );
+}
+
+function CompactAccountLabel({ item, bank }) {
+  const name = item.name.trim();
+  const lower = (value) => value.toLocaleLowerCase("pt-BR");
+  const title = bank || name;
+  const account = lower(name).startsWith(lower(title))
+    ? name.slice(title.length).replace(/^[\s·–—-]+/, "")
+    : name;
+  const kind = item.kindLabel;
+  const details = [account, kind && !lower(name).includes(lower(kind)) && kind, item.maskedNumber]
+    .filter(Boolean).join(" · ");
+  return (
+    <span className="account-switcher__identity">
+      <span>{title}</span>
+      {details && <small>{details}</small>}
+    </span>
   );
 }
 
@@ -160,7 +180,7 @@ function ActionsMenu({ label, action, open, onToggle, onAction }) {
   );
 }
 
-export default function AccountSwitcher({ groups, activeScope, onSelect, onDisconnect, onRemoveManual, onChangeDefault, caption }) {
+export default function AccountSwitcher({ groups, activeScope, onSelect, onDisconnect, onRemoveManual, onChangeDefault, caption, compactAccount = false }) {
   const captionId = useId();
   const { user } = useAuth();
   const closingsNote = isBusinessHolder(user) ? " Fechamentos de caixa que usaram esses dados também são apagados." : "";
@@ -193,6 +213,9 @@ export default function AccountSwitcher({ groups, activeScope, onSelect, onDisco
 
   if (!activeScope) return null;
 
+  const compact = compactAccount && Boolean(activeScope.accountId);
+  const bank = compact && groups.find((group) => group.connectionId && group.connectionId === activeScope.connectionId)?.baseLabel;
+
   function closeMenu() {
     setOpen(false);
     setActionsFor(null);
@@ -218,7 +241,7 @@ export default function AccountSwitcher({ groups, activeScope, onSelect, onDisco
           }}
         >
           {manualGroup && <Dot color={item.color} />}
-          <ItemLabel item={item} />
+          <ItemLabel item={item} compact={compactAccount} />
         </button>
         {manualGroup && item.accountId && onRemoveManual && (
           <ActionsMenu
@@ -238,14 +261,14 @@ export default function AccountSwitcher({ groups, activeScope, onSelect, onDisco
       {caption && <span id={captionId} className="account-switcher__caption">{caption}</span>}
       <button
         type="button"
-        className="account-switcher__trigger"
+        className={`account-switcher__trigger${compact ? " account-switcher__trigger--compact" : ""}`}
         aria-describedby={caption ? captionId : undefined}
         onClick={() => (open ? closeMenu() : setOpen(true))}
         aria-haspopup="menu"
         aria-expanded={open}
       >
         <Dot color={activeScope.color} />
-        <ItemLabel item={activeScope} />
+        {compact ? <CompactAccountLabel item={activeScope} bank={bank} /> : <ItemLabel item={activeScope} />}
         <span className={`account-switcher__chevron ${open ? "account-switcher__chevron--open" : ""}`}>
           <ChevronDownIcon />
         </span>

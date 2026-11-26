@@ -362,3 +362,15 @@
     );
   }
 }
+
+@media (max-width: 44em) {
+  .register__intro { padding: .35rem var(--gutter); background: var(--color-bg); border-bottom: 1px solid var(--color-border); }
+  .register__intro::before { display: none; }
+  .register__panel { padding: 1.35rem var(--gutter) 2rem; }
+  .register__card { gap: 1.1rem; }
+  .register__group { gap: .8rem; }
+  .register__group + .register__group { padding-top: 1rem; }
+  .register__group-title { margin: 0; font-size: .98rem; font-weight: 500; }
+  .register__input { background: var(--color-surface); }
+  .register__privacy-note { font-size: .83rem; }
+}

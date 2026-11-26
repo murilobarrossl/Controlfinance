@@ -12,6 +12,8 @@ import AccountSwitcher from "../../components/dashboard/AccountSwitcher/AccountS
 import BalanceSyncButton from "../../components/dashboard/BalanceSyncButton/BalanceSyncButton.jsx";
 import Skeleton from "../../components/ui/Skeleton/Skeleton.jsx";
 import Avatar from "../../components/ui/Avatar/Avatar.jsx";
+import usePhoneLayout from "../../hooks/usePhoneLayout.js";
+import useModalBehavior from "../../hooks/useModalBehavior.js";
 import { MenuIcon, CloseIcon } from "../../components/ui/icons/FeatureIcons.jsx";
 import { isBusinessHolder } from "../../utils/holder.js";
 import { getNavigation } from "./navigation.js";
@@ -115,29 +117,23 @@ function DashboardLayoutContent() {
     return () => clearTimeout(id);
   }, [business]);
 
+  const phone = usePhoneLayout();
+  const sidebarRef = useRef(null);
+  useModalBehavior(sidebarOpen, () => setSidebarOpen(false), sidebarRef);
+
   useEffect(() => {
-    if (!sidebarOpen) return;
-
-    // Trava o scroll do conteúdo atrás da sidebar aberta e permite fechar com Esc.
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-
-    function handleKeyDown(e) {
-      if (e.key === "Escape") setSidebarOpen(false);
-    }
-    document.addEventListener("keydown", handleKeyDown);
-
-    return () => {
-      document.body.style.overflow = previousOverflow;
-      document.removeEventListener("keydown", handleKeyDown);
+    const sidebarWidth = window.matchMedia("(max-width: 56.25em)");
+    const closeOnDesktop = () => {
+      if (!sidebarWidth.matches) setSidebarOpen(false);
     };
-  }, [sidebarOpen]);
+    sidebarWidth.addEventListener("change", closeOnDesktop);
+    return () => sidebarWidth.removeEventListener("change", closeOnDesktop);
+  }, []);
 
-  // No CNPJ, mantém a aba ativa visível quando a navegação horizontal não cabe.
-  // Ajusta apenas a rolagem da barra, sem deslocar a página ou mudar a navegação CPF.
+  // Mantém o destino atual visível sem deslocar a página.
   useEffect(() => {
     const nav = tabsRef.current;
-    if (!business || !nav) return undefined;
+    if ((!business && !phone) || !nav) return undefined;
     function revealActiveTab() {
       const active = nav.querySelector('[aria-current="page"]');
       if (!active || nav.clientWidth === 0) return;
@@ -150,7 +146,7 @@ function DashboardLayoutContent() {
     const observer = new ResizeObserver(revealActiveTab);
     observer.observe(nav);
     return () => observer.disconnect();
-  }, [business, pathname]);
+  }, [business, pathname, phone]);
 
   const layoutClass = `dashboard-layout${business ? " dashboard-layout--business" : ""}`;
 
@@ -185,6 +181,7 @@ function DashboardLayoutContent() {
               key={to}
               to={to}
               end={end}
+              onClick={phone ? () => window.scrollTo({ top: 0, behavior: "instant" }) : undefined}
               className={({ isActive }) =>
                 `dashboard-nav__tab ${isActive ? "dashboard-nav__tab--active" : ""}`
               }
@@ -203,7 +200,9 @@ function DashboardLayoutContent() {
         aria-hidden="true"
       />
 
-      <aside className={`dashboard-sidebar ${sidebarOpen ? "dashboard-sidebar--open" : ""}`}>
+      <aside ref={sidebarRef} id="dashboard-menu" inert={!sidebarOpen} tabIndex={-1}
+        role={sidebarOpen ? "dialog" : undefined} aria-modal={sidebarOpen || undefined} aria-label="Menu do painel"
+        className={`dashboard-sidebar ${sidebarOpen ? "dashboard-sidebar--open" : ""}`}>
         <div className="dashboard-sidebar__header">
           <img src={logo} alt="Control Finance" className="dashboard-sidebar__logo" />
           <button
@@ -247,8 +246,6 @@ function DashboardLayoutContent() {
           >
             Privacidade e dados
           </NavLink>
-          {/* Único jeito de sair no mobile: o menu do avatar (com a opção "Sair") some da
-              barra de topo aqui, então esse botão precisa cobrir a função dele. */}
           <button type="button" className="dashboard-sidebar__logout" onClick={handleLogout}>
             Sair
           </button>
@@ -267,6 +264,7 @@ function DashboardLayoutContent() {
               <Skeleton width="12rem" height="2.5rem" />
             ) : (
               <AccountSwitcher
+                compactAccount={phone && path === "/dashboard"}
                 groups={scopeGroups}
                 activeScope={effectiveScope ?? (scopeGroups.length > 0 && effectiveConnectionScope.connectionId ? effectiveConnectionScope : null)}
                 onSelect={setSelectedScope}

@@ -68,7 +68,7 @@ export default function RecurringExpenseDetail() {
         <Field label="Dados atualizados em" muted={!expense.dataUpdatedAt}>{expense.dataUpdatedAt ? formatDateTime(expense.dataUpdatedAt) : "Atualização não informada"}</Field>
       </dl>
     </Section>
-    <Section id="recurring-history" title="Histórico de cobranças">
+    <Section collapsible id="recurring-history" title="Histórico de cobranças">
       <div className="registry registry__table-wrap"><table className="biz-table registry__table recurring-expenses__history">
         <thead><tr><th scope="col">Data da cobrança</th><th scope="col">Meio de pagamento</th><th scope="col" className="biz-table__numeric">Valor cobrado</th></tr></thead>
         <tbody>{charges.map((charge) => <tr key={charge.id}>

@@ -102,7 +102,7 @@ function BalanceGap({ data }) {
   );
 }
 
-export default function CashClosingPanel({ date, scopeQuery, scopeKey, refreshKey, onSelectDay }) {
+export default function CashClosingPanel({ hidden = false, date, scopeQuery, scopeKey, refreshKey, onSelectDay }) {
   const [version, setVersion] = useState(0);
   const [result, setResult] = useState(null);
   const [adjustedDays, setAdjustedDays] = useState(null);
@@ -173,13 +173,13 @@ export default function CashClosingPanel({ date, scopeQuery, scopeKey, refreshKe
     run(() => reopenCashDay(closing.id, closing.version));
   };
 
-  if (current?.error) return <p className="receitas-despesas__error">{current.error}</p>;
+  if (current?.error) return <p hidden={hidden} role="alert" className="receitas-despesas__error">{current.error}</p>;
 
   const figures = closing ?? data?.current;
   const loading = !data;
 
   return (
-    <section className={`cash-close${closing ? " cash-close--closed" : ""}`} aria-labelledby="cash-close-title">
+    <section hidden={hidden} className={`cash-close${closing ? " cash-close--closed" : ""}`} aria-labelledby="cash-close-title">
       <div className="cash-close__bar">
         <p id="cash-close-title" className="cash-close__status">
           {loading ? (

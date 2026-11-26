@@ -834,3 +834,10 @@ p.est-tx {
 .cat-row__value,
 .est__value,
 .categorias__legend-value { color: var(--color-expense); }
+
+@media (max-width: 44em) {
+  .categorias__page-select { display: inline-flex; align-items: center; gap: .45rem; font-size: .85rem; }
+  .categorias__page-select select { min-height: 44px; background: var(--color-surface); font: inherit; padding-inline: .5rem; border: 1px solid var(--color-border); border-radius: var(--radius-md); }
+  .categorias__grid { gap: 0; }
+  .categorias__grid > .categorias__section { min-width: 0; }
+}

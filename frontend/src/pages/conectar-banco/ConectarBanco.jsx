@@ -1,3 +1,4 @@
+import { MobileDisclosure } from "../../components/ui/MobileViews/MobileViews.jsx";
 import { publicIntegrationMessage } from "../../utils/integrationMessages.js";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
@@ -5,20 +6,27 @@ import Button from "../../components/ui/Button/Button.jsx";
 import BankLogo from "../../components/ui/BankLogo/BankLogo.jsx";
 import { ShieldIcon, SyncIcon } from "../../components/ui/icons/FeatureIcons.jsx";
 import { EyeSlashIcon } from "../../components/ui/icons/EyeIcons.jsx";
-import { getConnectors, createIntegration, getIntegrationStatus } from "../../api/polp.js";
+import { getConnectors, createIntegration, requestIntegrationStatusCheck, resumeIntegrationAuthorization } from "../../api/polp.js";
+import { getCurrentUser, sendEmailVerification } from "../../api/auth.js";
 import { filterConnectorsByName, groupConnectorsByType } from "../../utils/bankSorting.js";
 import { applyMask, getCpfCnpjMask, CNPJ_MASK, CPF_MASK } from "../../utils/masks.js";
 import { BANK_CONNECTION_NOTICE_VERSION } from "../../legal/versions.js";
 import { useAuth } from "../../context/AuthContext.jsx";
 import { isValidCnpj, isValidCpf } from "../../utils/authRules.js";
 import { getHolderType, HOLDER_CNPJ, HOLDER_CPF, HOLDER_DOCUMENT_LENGTH } from "../../utils/holder.js";
-import { setPendingIntegrationId, watchPolpConnection, wait } from "../../services/polpConnection.js";
-import logo from "../../assets/images/cflogobranco.svg";
+import { FAILED_AUTHORIZATION_STATUSES, isAuthorised, setPendingIntegrationId, watchPolpConnection, wait } from "../../services/polpConnection.js";
 import "./ConectarBanco.css";
 import usePageTitle from "../../hooks/usePageTitle.js";
 
-const POLL_MAX_ATTEMPTS = 10;
-const POLL_INTERVAL_MS = 1000;
+const RESUME_MAX_ATTEMPTS = 6;
+const RESUME_INTERVAL_MS = 10000;
+const AUTHORIZATION_PENDING_MESSAGE = "A autorização ainda não foi confirmada pelo banco. Tente novamente em instantes.";
+const VERIFICATION_MESSAGES = {
+  pending: "Verificando a autorização com o banco.",
+  capacity: "Muitas verificações em andamento no momento. Tente novamente em instantes.",
+  unavailable: "O serviço de conexão bancária está temporariamente indisponível. Tente novamente em instantes.",
+};
+const TEMPORARY_ERROR_CODES = ["capacity", "provider_unavailable"];
 
 function isSafeHttpUrl(url) {
   try {
@@ -33,7 +41,9 @@ export default function ConnectBankPage() {
   const navigate = useNavigate();
   // O backend só aceita o documento do cadastro; com o tipo conhecido, a tela pede só ele e mostra
   // só os bancos que atendem esse tipo de titular.
-  const holderType = getHolderType(useAuth()?.user);
+  const auth = useAuth();
+  const user = auth?.user;
+  const holderType = getHolderType(user);
   const documentMaxDigits = holderType ? HOLDER_DOCUMENT_LENGTH[holderType] : 14;
   const [step, setStep] = useState("intro"); // "intro" | "choosing"
   const [connectors, setConnectors] = useState([]);
@@ -44,6 +54,11 @@ export default function ConnectBankPage() {
   const [selectedConnectorId, setSelectedConnectorId] = useState(null);
   const [connectingStage, setConnectingStage] = useState(null); // "creating" | "waiting"
   const [error, setError] = useState("");
+  const [emailGate, setEmailGate] = useState(null);
+  const [verification, setVerification] = useState(null);
+  const [checkingAgain, setCheckingAgain] = useState(false);
+  const [temporaryNotice, setTemporaryNotice] = useState("");
+  const watchingIdRef = useRef(null);
   const cancelledRef = useRef(false);
 
   useEffect(() => {
@@ -84,9 +99,51 @@ export default function ConnectBankPage() {
     setDocument(applyMask(digits, getCpfCnpjMask(digits), document.replace(/\D/g, "")));
   }
 
+  async function handleCheckAgain() {
+    if (!watchingIdRef.current) return;
+    setCheckingAgain(true);
+    try {
+      const status = await requestIntegrationStatusCheck(watchingIdRef.current);
+      setVerification(status?.verification ?? null);
+    } catch {
+      setVerification("unavailable");
+    } finally {
+      setCheckingAgain(false);
+    }
+  }
+
+  function showFailure(err, fallback) {
+    if (TEMPORARY_ERROR_CODES.includes(err?.data?.code)) {
+      setTemporaryNotice(err.message);
+    } else {
+      setError(err?.message || fallback);
+    }
+  }
+
+  async function handleSendVerification() {
+    setError("");
+    setEmailGate("sending");
+    try {
+      const result = await sendEmailVerification();
+      setEmailGate(result?.emailVerified ? null : "sent");
+    } catch (err) {
+      setEmailGate("required");
+      setError(err.message || "Não foi possível enviar o e-mail agora. Tente novamente mais tarde.");
+    }
+  }
+
   async function handleStart(e) {
     e.preventDefault();
     setError("");
+    if (user?.emailVerified === false) {
+      const fresh = await getCurrentUser().catch(() => null);
+      if (fresh?.user) auth?.updateUser(fresh.user);
+      if (fresh?.user?.emailVerified !== true) {
+        setEmailGate((current) => current ?? "required");
+        return;
+      }
+      setEmailGate(null);
+    }
     const digits = document.replace(/\D/g, "");
     if (holderType && digits.length !== HOLDER_DOCUMENT_LENGTH[holderType]) {
       setError(holderType === HOLDER_CNPJ ? "Informe o CNPJ da empresa, o mesmo do cadastro." : "Informe o seu CPF, o mesmo do cadastro.");
@@ -122,6 +179,8 @@ export default function ConnectBankPage() {
 
   async function handleSelectConnector(connectorId) {
     setError("");
+    setTemporaryNotice("");
+    setVerification(null);
     setConnectingId(connectorId);
     setConnectingStage("creating");
 
@@ -167,44 +226,62 @@ export default function ConnectBankPage() {
       if (data?.urlToAuthenticate) {
         await openAuthAndWait(data.integrationId, data.urlToAuthenticate, authWindow);
       } else {
-        await pollForAuthUrl(data.integrationId, authWindow);
+        await resumeAuthorization(data.integrationId, authWindow);
       }
     } catch (err) {
-      authWindow.close();
-      setError(err.message || "Não foi possível conectar ao banco. Tente novamente.");
+      if (err.status === 409 && err.data?.integrationId) {
+        try {
+          await resumeAuthorization(err.data.integrationId, authWindow);
+        } catch (resumeError) {
+          authWindow.close();
+          showFailure(resumeError, "Não foi possível retomar a conexão. Tente novamente.");
+        }
+      } else {
+        authWindow.close();
+        if (err.status === 403 && err.data?.code === "email_not_verified") setEmailGate("required");
+        showFailure(err, "Não foi possível conectar ao banco. Tente novamente.");
+      }
     } finally {
       setConnectingId(null);
       setConnectingStage(null);
     }
   }
 
-  async function pollForAuthUrl(integrationId, authWindow) {
+  async function resumeAuthorization(integrationId, authWindow) {
     setConnectingStage("waiting");
 
-    for (let attempt = 0; attempt < POLL_MAX_ATTEMPTS && !cancelledRef.current; attempt++) {
-      await wait(POLL_INTERVAL_MS);
-      const status = await getIntegrationStatus(integrationId);
+    for (let attempt = 0; attempt < RESUME_MAX_ATTEMPTS && !cancelledRef.current; attempt++) {
+      let status;
+      try {
+        status = await resumeIntegrationAuthorization(integrationId);
+      } catch (err) {
+        if (err.status !== 429) throw err;
+        await wait(Math.max(1, Number(err.data?.retryAfterSeconds) || 10) * 1000);
+        continue;
+      }
 
       if (status?.urlToAuthenticate) {
         await openAuthAndWait(integrationId, status.urlToAuthenticate, authWindow);
         return;
       }
 
-      if (status?.status === "syncing" || status?.status === "active") {
+      if (isAuthorised(status)) {
         authWindow.close();
         await watchAuthorised(integrationId);
         return;
       }
 
-      if (["login_error", "outdated", "revoked"].includes(status?.status)) {
+      if (FAILED_AUTHORIZATION_STATUSES.includes(status?.status)) {
         authWindow.close();
         setError(publicIntegrationMessage(status.error) || "Não foi possível autenticar com o banco. Tente novamente.");
         return;
       }
+
+      await wait(RESUME_INTERVAL_MS);
     }
 
     authWindow.close();
-    setError("A conexão demorou para responder. Tente novamente em instantes.");
+    if (!cancelledRef.current) setError(AUTHORIZATION_PENDING_MESSAGE);
   }
 
   async function openAuthAndWait(integrationId, authUrl, authWindow) {
@@ -226,27 +303,29 @@ export default function ConnectBankPage() {
   async function watchAuthorised(integrationId) {
     setPendingIntegrationId(integrationId);
     setConnectingStage("waiting");
+    watchingIdRef.current = integrationId;
 
-    const result = await watchPolpConnection(integrationId, { isCancelled: () => cancelledRef.current });
+    const result = await watchPolpConnection(integrationId, {
+      isCancelled: () => cancelledRef.current,
+      onStatus: (status) => setVerification((previous) => status?.verification ?? (previous === "pending" ? null : previous)),
+    });
 
+    watchingIdRef.current = null;
+    setVerification(null);
     if (cancelledRef.current) return;
 
-    if (result === "active") {
+    if (result === "authorised") {
       navigate("/dashboard");
     } else if (result === "login_error") {
       setError("Não foi possível autenticar com o banco. Tente novamente.");
     } else {
-      setError("A conexão demorou para responder. Tente novamente em instantes.");
+      setError(AUTHORIZATION_PENDING_MESSAGE);
     }
   }
 
   return (
     <div className="connect-bank">
       <main className="connect-bank__content">
-        <header className="connect-bank__header">
-          <div className="connect-bank__brand"><img src={logo} alt="" className="connect-bank__logo" /><span>Control Finance</span></div>
-          <Link to="/dashboard" className="connect-bank__return">Voltar ao painel</Link>
-        </header>
         <div className="connect-bank__heading">
           <h1 className="connect-bank__title">{step === "intro" ? "Conectar banco" : "Escolha sua instituição financeira"}</h1>
           <p className="connect-bank__description">
@@ -258,12 +337,54 @@ export default function ConnectBankPage() {
 
         {connectingStage === "waiting" && (
           <p className="connect-bank__notice" role="status">
-            Conclua a autenticação na aba que abrimos. A sincronização pode levar alguns minutos;
-            você será levado ao dashboard assim que terminar.
+            Conclua a autenticação na aba que abrimos. Você será levado ao dashboard assim que o banco
+            confirmar a autorização.
           </p>
         )}
 
+        {connectingStage === "waiting" && verification && (
+          <div className="connect-bank__notice" role="status">
+            <p className="connect-bank__notice-text">{VERIFICATION_MESSAGES[verification]}</p>
+            {verification !== "pending" && (
+              <Button
+                as="button"
+                type="button"
+                variant="outline"
+                size="md"
+                className="connect-bank__button"
+                disabled={checkingAgain}
+                onClick={handleCheckAgain}
+              >
+                {checkingAgain ? "Verificando..." : "Verificar novamente"}
+              </Button>
+            )}
+          </div>
+        )}
+
+        {temporaryNotice && <p className="connect-bank__notice" role="status">{temporaryNotice}</p>}
+
         {error && <p className="connect-bank__error" role="alert">{error}</p>}
+
+        {emailGate && (
+          <div className="connect-bank__notice" role="status">
+            <p className="connect-bank__notice-text">
+              {emailGate === "sent" ? "Enviamos o link de confirmação para o seu e-mail." : "Confirme seu e-mail para conectar um banco."}
+            </p>
+            {emailGate !== "sent" && (
+              <Button
+                as="button"
+                type="button"
+                variant="primary"
+                size="md"
+                className="connect-bank__button"
+                disabled={emailGate === "sending"}
+                onClick={handleSendVerification}
+              >
+                {emailGate === "sending" ? "Enviando..." : "Enviar link de confirmação"}
+              </Button>
+            )}
+          </div>
+        )}
 
         {step === "intro" && (
           <form className="connect-bank__consent" onSubmit={handleStart}>
@@ -386,6 +507,7 @@ export default function ConnectBankPage() {
               >
                 {loadingConnectors ? "Carregando bancos..." : "Escolher banco"}
               </Button>
+              <Link to="/dashboard" className="connect-bank__cancel">Cancelar</Link>
             </div>
           </form>
         )}
@@ -486,21 +608,23 @@ export default function ConnectBankPage() {
 
       </main>
 
-      <ul className="connect-bank__security">
-        <li>
-          <ShieldIcon />
-          O login acontece no ambiente do seu banco, pelo Open Finance (sistema regulado pelo Banco
-          Central). O Control Finance não é instituição financeira.
-        </li>
-        <li>
-          <EyeSlashIcon />
-          A senha do banco não passa pelo Control Finance
-        </li>
-        <li>
-          <SyncIcon />
-          Desconectar apaga do Control Finance os dados que vieram do banco
-        </li>
-      </ul>
+      <MobileDisclosure label="Segurança da conexão">
+        <ul className="connect-bank__security">
+          <li>
+            <ShieldIcon />
+            O login acontece no ambiente do seu banco, pelo Open Finance (sistema regulado pelo Banco
+            Central). O Control Finance não é instituição financeira.
+          </li>
+          <li>
+            <EyeSlashIcon />
+            A senha do banco não passa pelo Control Finance
+          </li>
+          <li>
+            <SyncIcon />
+            Desconectar apaga do Control Finance os dados que vieram do banco
+          </li>
+        </ul>
+      </MobileDisclosure>
     </div>
   );
 }

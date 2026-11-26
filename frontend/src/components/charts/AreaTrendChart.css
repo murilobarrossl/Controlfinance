@@ -35,3 +35,11 @@
 .area-trend-chart__badge-value--expense {
   color: var(--color-negative);
 }
+@media (max-width: 44em) {
+  .trend-months { display: flex; flex-wrap: wrap; gap: .15rem; }
+  .trend-months button { flex: 1 0 44px; min-height: 44px; padding: 0; background: none; border: none; border-bottom: 2px solid transparent; color: var(--color-text-secondary); font: inherit; font-size: .75rem; cursor: pointer; }
+  .trend-months [aria-pressed="true"] { border-color: var(--color-accent); color: var(--color-text-primary); }
+  .trend-reading { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 1rem; padding-top: .6rem; }
+  .trend-reading dt { font-size: .82rem; color: var(--color-text-secondary); }
+  .trend-reading dd { margin: .2rem 0; font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+}

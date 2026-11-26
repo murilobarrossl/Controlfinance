@@ -1233,3 +1233,20 @@ p.rd-tx {
     transition: none;
   }
 }
+
+@media (max-width: 44em) {
+  .receitas-despesas [hidden] { display: none; }
+  .receitas-despesas__header { gap: .6rem 1rem; }
+  .receitas-despesas:has(.rd-result) .receitas-despesas__header { order: -2; }
+  .receitas-despesas .rd-result { order: -1; border: 0; padding: 0; }
+  .rd-result__value { font-size: clamp(1.6rem, 7vw, 2rem); }
+  .rd-summary { padding: 0 0 .5rem; gap: .25rem; }
+  .rd-summary__value { font-size: 1.3rem; }
+  .cash-close .cash-close__figures, .cash-month__metrics, .receitas-despesas .taxes__metrics {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .9rem 1rem;
+  }
+  .cash-close .cash-close__figure:nth-child(n), .cash-month__metrics .rd-summary, .taxes__metrics .rd-summary {
+    min-width: 0; padding: 0; border: 0; overflow-wrap: anywhere;
+  }
+  .cash-month__metrics .rd-summary:last-child { grid-column: 1 / -1; }
+}

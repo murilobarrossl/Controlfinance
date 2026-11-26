@@ -23,6 +23,7 @@ public class PolpWebhookEvent
     public const int QueryParametersMaxLength = 1024;
     public const int DedupKeyMaxLength = 64;
     public const int LastErrorMaxLength = 500;
+    public const int FairKeyMaxLength = 64;
 
     public Guid Id { get; set; } = Guid.NewGuid();
     public string Event { get; set; } = string.Empty;
@@ -41,4 +42,12 @@ public class PolpWebhookEvent
     public string? LastError { get; set; }
     public DateTime ReceivedAt { get; set; }
     public DateTime? ProcessedAt { get; set; }
+
+    public string? OwnerKey { get; set; }
+
+    /// <summary>Só nas verificações interativas: HMAC do IP de origem (nunca o IP), apagado quando a
+    /// verificação termina. A Política de Privacidade promete isso.</summary>
+    public string? SourceKey { get; set; }
+
+    public DateTime? ExpiresAt { get; set; }
 }

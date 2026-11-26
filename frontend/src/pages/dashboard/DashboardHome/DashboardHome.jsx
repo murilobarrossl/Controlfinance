@@ -1,3 +1,6 @@
+import usePageView from "../../../hooks/usePageView.js";
+import usePhoneLayout from "../../../hooks/usePhoneLayout.js";
+import { ViewSelector } from "../../../components/ui/MobileViews/MobileViews.jsx";
 import { financialTone, transactionTone } from "../../../utils/financialTone.js";
 import { CHART_COLORS } from "../../../components/charts/chartTheme.js";
 import { useEffect, useMemo, useState } from "react";
@@ -10,7 +13,6 @@ import { isAbortError } from "../../../api/client.js";
 import { useAuth } from "../../../context/AuthContext.jsx";
 import { useAccount } from "../../../context/AccountContext.jsx";
 import NoBankAccount from "../../../components/dashboard/NoBankAccount/NoBankAccount.jsx";
-import Button from "../../../components/ui/Button/Button.jsx";
 import SectionHeading from "../../../components/ui/SectionHeading/SectionHeading.jsx";
 import Skeleton from "../../../components/ui/Skeleton/Skeleton.jsx";
 import ConfirmDialog from "../../../components/ui/ConfirmDialog/ConfirmDialog.jsx";
@@ -70,7 +72,7 @@ function welcomeTitle(name) {
   return firstName ? `Bem-vindo(a), ${firstName}` : "Bem-vindo(a)";
 }
 
-function DashboardHomeSkeleton({ title }) {
+function DashboardHomeSkeleton({ title, phone }) {
   return (
     <div className="dashboard-home" aria-busy="true">
       <div className="dashboard-home__header">
@@ -88,7 +90,7 @@ function DashboardHomeSkeleton({ title }) {
         />
       </div>
 
-      <div className="dashboard-home__grid">
+      {!phone && <div className="dashboard-home__grid">
         <DashboardSection
           title={
             <>
@@ -108,7 +110,7 @@ function DashboardHomeSkeleton({ title }) {
         >
           <Skeleton width="100%" height="220px" />
         </DashboardSection>
-      </div>
+      </div>}
     </div>
   );
 }
@@ -116,13 +118,17 @@ function DashboardHomeSkeleton({ title }) {
 // heading: título no lugar da saudação (o dashboard empresarial usa o nome da empresa).
 export default function DashboardHome({ heading } = {}) {
   usePageTitle("Dashboard inteligente");
+  const phone = usePhoneLayout();
+  const [mobileView, setMobileView] = usePageView("dashboardView", "Categorias");
   const { user } = useAuth();
   const navigate = useNavigate();
   const { connectors, accountsStatus, effectiveScope, scopeKey, scopeQuery, dataRefreshKey } = useAccount();
   const [categories, setCategories] = useState([]);
   const [cardResult, setCardResult] = useState(null);
   const cardsKey = JSON.stringify([user?.id, dataRefreshKey]);
-  const [shownCardId, setShownCardId] = useState(null);
+  const [desktopCardId, setDesktopCardId] = useState(null);
+  const [mobileCardId, setMobileCardId] = usePageView("dashboardCardId", null);
+  const shownCardId = phone ? mobileCardId : desktopCardId;
 
   useEffect(() => {
     const controller = new AbortController();
@@ -209,24 +215,11 @@ export default function DashboardHome({ heading } = {}) {
 
   if (error) return <p className="dashboard-home__error">{error}</p>;
 
-  if (accountsStatus === "ready" && !scopeKey) return <NoBankAccount />;
-
   const title = heading ?? welcomeTitle(user?.name);
-  if (loading) return <DashboardHomeSkeleton title={title} />;
+  if (accountsStatus === "ready" && !scopeKey) return <NoBankAccount title={title} subject="dashboard" />;
+  if (loading) return <DashboardHomeSkeleton title={title} phone={phone} />;
 
-  if (!summary?.account) {
-    return (
-      <DashboardSection className="dashboard-home__empty">
-        <p>{summary?.message || "Nenhum banco conectado ainda."}</p>
-        <p className="dashboard-home__empty-hint">Conecte um banco e o saldo e o extrato chegam sozinhos.</p>
-        <div className="dashboard-home__empty-actions">
-          <Button as={Link} to="/conectar-banco" variant="primary" size="md">
-            Conectar banco
-          </Button>
-        </div>
-      </DashboardSection>
-    );
-  }
+  if (!summary?.account) return <NoBankAccount title={title} subject="dashboard" />;
 
   const { account, totalIncome, totalExpense, categoryExpenses } = summary;
   // O Dashboard usa o escopo da conta do cabeçalho. Conta sem conexão
@@ -276,6 +269,9 @@ export default function DashboardHome({ heading } = {}) {
     .groups.flatMap((group) => group.cards)
     .map((card) => cardPickerOption(card, cardBrand(card, connectorsMap)));
 
+  const views = activeCard ? ["Categorias", "Cartão", "Atividade"] : ["Categorias", "Atividade"];
+  const view = views.includes(mobileView) ? mobileView : views[0];
+
   return (
     <div className="dashboard-home">
       <div className="dashboard-home__header">
@@ -304,20 +300,20 @@ export default function DashboardHome({ heading } = {}) {
           label={isCardView ? "Saldo do cartão (informado pelo banco)" : "Saldo em conta"}
           value={formatCurrency(account.balance)}
           valueTone={isCardView ? "default" : financialTone(account.balance)}
-          trend={balanceTrend ?? undefined}
+          trend={phone ? undefined : balanceTrend}
           secondaryLines={account.balanceIncomplete ? [{ label: "Saldo", value: "Aguardando sincronização" }] : []}
         />
         <DashboardMetric
           label="Entradas do mês"
           value={formatCurrency(totalIncome)}
           valueTone={financialTone(totalIncome)}
-          trend={incomeTrend}
+          trend={phone ? undefined : incomeTrend}
         />
         <DashboardMetric
           label="Saídas do mês"
           value={formatCurrency(totalExpense)}
           valueTone={transactionTone("Expense", totalExpense)}
-          trend={expenseTrend}
+          trend={phone ? undefined : expenseTrend}
         />
         <DashboardMetric
           label="Resultado do mês"
@@ -327,28 +323,32 @@ export default function DashboardHome({ heading } = {}) {
         />
       </div>
 
-      <div className="dashboard-home__grid">
-        <DashboardSection
-          title={
-            <>
-              Receitas x despesas{" "}
-              <span className="dashboard-home__title-note">(últimos {TREND_MONTHS} meses)</span>
-            </>
-          }
-        >
-          <AreaTrendChart
-            height={220}
-            formatValue={formatCurrency}
-            series={[
-              { key: "Receitas", color: CHART_COLORS.income },
-              { key: "Despesas", color: CHART_COLORS.expense, strokeDasharray: "6 4" },
-            ]}
-            data={monthlyTrend}
-            badge={{ value: formatPercentage(savingsRate), label: "Taxa de poupança", tone: financialTone(savingsRate) }}
-          />
-        </DashboardSection>
+      {phone && <ViewSelector label="Consultar no painel" options={views} value={view} onChange={setMobileView} />}
+      {(!phone || view === "Categorias") && <div className="dashboard-home__grid">
+        {!phone && (
+          <DashboardSection
+            title={
+              <>
+                Receitas x despesas{" "}
+                <span className="dashboard-home__title-note">(últimos {TREND_MONTHS} meses)</span>
+              </>
+            }
+          >
+            <AreaTrendChart
+              height={220}
+              formatValue={formatCurrency}
+              series={[
+                { key: "Receitas", color: CHART_COLORS.income },
+                { key: "Despesas", color: CHART_COLORS.expense, strokeDasharray: "6 4" },
+              ]}
+              data={monthlyTrend}
+              badge={{ value: formatPercentage(savingsRate), label: "Taxa de poupança", tone: financialTone(savingsRate) }}
+            />
 
-        <DashboardSection
+          </DashboardSection>
+        )}
+
+        {(!phone || view === "Categorias") && <DashboardSection
           title={
             <>
               Principais categorias <span className="dashboard-home__title-note">(mês atual)</span>
@@ -360,7 +360,7 @@ export default function DashboardHome({ heading } = {}) {
           ) : (
             <CategoryDonutChart
               palette={NEUTRAL_DONUT_SHADES}
-              height={220}
+              height={phone ? 146 : 220}
               formatValue={formatCurrency}
               data={donutData}
               // Soma das próprias fatias, não totalExpense: despesas sem categoria não entram em
@@ -370,11 +370,12 @@ export default function DashboardHome({ heading } = {}) {
               onSliceClick={openCategory}
             />
           )}
-        </DashboardSection>
-      </div>
+        </DashboardSection>}
+      </div>}
 
       {activeCard && (
         <DashboardSection
+          hidden={phone && view !== "Cartão"}
           className="dashboard-home__card-block"
           title="Seu cartão"
           action={
@@ -383,7 +384,7 @@ export default function DashboardHome({ heading } = {}) {
                 id="dashboard-trocar-cartao"
                 options={cardOptions}
                 value={activeCard.id}
-                onChange={setShownCardId}
+                onChange={phone ? setMobileCardId : setDesktopCardId}
                 triggerLabel="Trocar"
                 ariaLabel="Trocar o cartão mostrado aqui"
               />
@@ -399,7 +400,7 @@ export default function DashboardHome({ heading } = {}) {
         </DashboardSection>
       )}
 
-      <DashboardSummaries key={user?.id} personal={!isBusinessHolder(user)} />
+      <DashboardSummaries key={user?.id} hidden={phone && view !== "Atividade"} personal={!isBusinessHolder(user)} />
 
       <ConfirmDialog
         open={cardConfirmOpen}
@@ -408,7 +409,7 @@ export default function DashboardHome({ heading } = {}) {
         cancelLabel="Cancelar"
         onConfirm={() => {
           setCardConfirmOpen(false);
-          navigate("/dashboard/cartoes");
+          navigate("/dashboard/cartoes", phone ? { state: { cardId: activeCard?.id } } : undefined);
         }}
         onClose={() => setCardConfirmOpen(false)}
       />

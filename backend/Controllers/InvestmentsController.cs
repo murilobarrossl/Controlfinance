@@ -162,8 +162,14 @@ public class InvestmentsController(AppDbContext db, TimeProvider clock) : ApiCon
                 || reserves.Any(s => s.Status != "Complete" && s.ErrorCode != "provider_resource_pending"
                     && (s.LastAttemptAt ?? s.StartedAt) < staleBefore)) reservedState = "sync_delayed";
             else reservedState = "awaiting_sync";
+            // LastSyncedAt também é carimbado pela importação de investimentos, que roda em paralelo ao backfill
+            // das contas; só SyncedLocally diz que as contas terminaram.
+            var accountsSync = p.Status != "AUTHORISED" ? "not_authorized"
+                : p.SyncedLocally ? "done"
+                : accountsFailed ? "failed"
+                : "syncing";
             return new { p.Id, p.InstitutionId, p.InstitutionName, connectionStatus = p.Status, status = state, reservedStatus = reservedState,
-                investmentConsentId = source, accountConsentId = p.PolpIntegrationId, p.LastSyncedAt };
+                investmentConsentId = source, accountConsentId = p.PolpIntegrationId, p.LastSyncedAt, accountsSync };
         }).ToArray(), nextCursor = roots.Count > 100 ? Cursor(page[^1].CreatedAt, page[^1].Id) : null });
     }
 

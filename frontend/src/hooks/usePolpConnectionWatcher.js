@@ -16,7 +16,7 @@ export default function usePolpConnectionWatcher() {
     let cancelled = false;
 
     watchPolpConnection(integrationId, { isCancelled: () => cancelled }).then((result) => {
-      if (!cancelled && result === "active") navigate("/dashboard");
+      if (!cancelled && result === "authorised") navigate("/dashboard");
     });
 
     return () => {

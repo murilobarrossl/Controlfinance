@@ -24,7 +24,6 @@ public class AuthService : IAuthService
 
     private readonly AppDbContext _db;
     private readonly ITokenService _tokenService;
-    private readonly EmailService _emailService;
     private readonly RateLimitService _rateLimit;
     private readonly IEncryptionService _encryption;
     private readonly ILogger<AuthService> _logger;
@@ -35,7 +34,6 @@ public class AuthService : IAuthService
     {
         _db = db;
         _tokenService = tokenService;
-        _emailService = emailService;
         _rateLimit = rateLimit;
         _encryption = encryption;
         _logger = logger;
@@ -57,16 +55,14 @@ public class AuthService : IAuthService
         // (ou abuso do envio de e-mail de boas-vindas) sem travar tentativas de login legítimas.
         // Mensagem genérica de propósito, igual ao login: não avisa que o limite foi batido.
         var registerIdentifier = $"register:{normalizedEmail}";
-        var registerIp = $"register:{ipAddress}";
-        if (_rateLimit.IsBlocked(registerIdentifier, registerIp))
+        var attempt = await _rateLimit.BeginAsync(_db, registerIdentifier, ipAddress, "register");
+        if (attempt.LockedFor is not null)
             return (false, "Não foi possível concluir o cadastro. Tente novamente mais tarde.", RegisterError.Invalid, null);
 
+        // Cada tentativa já foi contada em BeginAsync; só o cadastro concluído devolve a vaga.
         var emailExists = await _db.Users.AnyAsync(u => u.Email == normalizedEmail);
         if (emailExists)
-        {
-            _rateLimit.RegisterFailure(registerIdentifier, registerIp);
             return (false, "E-mail já cadastrado.", RegisterError.AlreadyRegistered, null);
-        }
 
         var cleanDocument = CleanDocument(dto.Document);
 
@@ -75,10 +71,7 @@ public class AuthService : IAuthService
         // Não confirma que o CPF/CNPJ existe de fato na Receita Federal: isso exigiria um
         // serviço externo pago, fora do escopo aqui.
         if (!DocumentValidator.IsValid(cleanDocument))
-        {
-            _rateLimit.RegisterFailure(registerIdentifier, registerIp);
             return (false, "CPF/CNPJ inválido.", RegisterError.Invalid, null);
-        }
 
         // Unicidade conferida contra todas as versões da chave de busca: um CPF cadastrado com a
         // chave antiga também precisa bloquear um novo cadastro do mesmo CPF.
@@ -86,10 +79,7 @@ public class AuthService : IAuthService
         var documentHashCandidates = _encryption.ComputeLookupHashCandidates(cleanDocument);
         var docExists = await _db.Users.AnyAsync(u => documentHashCandidates.Contains(u.DocumentHash));
         if (docExists)
-        {
-            _rateLimit.RegisterFailure(registerIdentifier, registerIp);
             return (false, "CPF/CNPJ já cadastrado.", RegisterError.AlreadyRegistered, null);
-        }
 
         // Do documento, só ficam o hash (login por CPF/CNPJ, unicidade, conferência na conexão
         // bancária) e o tipo. O número em si não é gravado em lugar nenhum.
@@ -110,14 +100,9 @@ public class AuthService : IAuthService
             new ConsentRecord { UserId = user.Id, Kind = ConsentKinds.AdultDeclaration, Version = LegalDocuments.TermsVersion });
         await _db.SaveChangesAsync();
 
-        _rateLimit.RegisterSuccess(registerIdentifier, registerIp);
+        await _rateLimit.SucceededAsync(_db, attempt);
         var token = _tokenService.GenerateToken(user);
 
-        // Envia email de boas-vindas (não bloqueia o cadastro se falhar). Só o id vai pro log,
-        // nunca o e-mail, e a exceção não é anexada: a mensagem dela pode trazer a resposta do
-        // provedor de e-mail, que repete o destinatário.
-        try { await _emailService.SendWelcomeEmailAsync(user.Email); }
-        catch (Exception ex) { _logger.LogWarning("Falha ao enviar e-mail de boas-vindas para o usuário {UserId} ({ErrorType})", user.Id, ex.GetType().Name); }
         return (true, string.Empty, RegisterError.None, new AuthResult(user, token));
     }
 
@@ -129,7 +114,8 @@ public class AuthService : IAuthService
         // Rate limiting por identificador E por IP: só por identificador permitiria testar
         // senha em várias contas diferentes do mesmo IP sem nunca travar. Bloqueado, nem roda o
         // BCrypt: a senha certa também é recusada até a janela passar.
-        var blocked = _rateLimit.IsBlocked(identifier, ipAddress);
+        var attempt = await _rateLimit.BeginAsync(_db, identifier, ipAddress, "login");
+        var blocked = attempt.LockedFor is not null;
 
         var cleanIdentifierDocument = CleanDocument(identifier);
         var identifierHashCandidates = _encryption.ComputeLookupHashCandidates(cleanIdentifierDocument);
@@ -145,12 +131,11 @@ public class AuthService : IAuthService
 
         if (blocked || user is null || !user.IsActive || !passwordValid)
         {
-            _rateLimit.RegisterFailure(identifier, ipAddress);
-            var lockedFor = _rateLimit.LockoutRemaining(identifier, ipAddress);
+            var lockedFor = await _rateLimit.LockoutAfterFailureAsync(_db, attempt);
             return (false, lockedFor is null ? genericError : LockoutMessage(lockedFor.Value), null, lockedFor);
         }
 
-        _rateLimit.RegisterSuccess(identifier, ipAddress);
+        await _rateLimit.SucceededAsync(_db, attempt);
 
         // Login por CPF/CNPJ é um dos dois momentos em que o documento passa pela aplicação:
         // aproveita pra regravar o hash com a chave de busca ativa (rotação gradual, já que o
@@ -187,6 +172,7 @@ public class AuthService : IAuthService
         Name = user.Name,
         Email = user.Email,
         DocumentType = user.DocumentType,
+        EmailVerified = user.EmailVerifiedAt is not null,
         DueRemindersEnabled = user.DueRemindersEnabled,
         MonthlySummaryEnabled = user.MonthlySummaryEnabled,
     };

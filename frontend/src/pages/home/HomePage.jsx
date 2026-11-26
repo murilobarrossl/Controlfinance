@@ -6,6 +6,7 @@ import Funcionalidades from "./sections/Funcionalidades/Funcionalidades.jsx";
 import SobreNos from "./sections/SobreNos/SobreNos.jsx";
 import Planos from "./sections/Planos/Planos.jsx";
 import usePageTitle from "../../hooks/usePageTitle.js";
+import "./HomePage.css";
 
 export default function HomePage() {
   usePageTitle();

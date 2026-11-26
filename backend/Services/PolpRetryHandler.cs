@@ -18,11 +18,13 @@ public sealed class PolpRetryHandler : DelegatingHandler
     private readonly TimeProvider _time;
     private readonly ILogger<PolpRetryHandler>? _logger;
     private readonly PolpApiCooldownStore? _cooldown;
+    private readonly PolpRequestBudget? _budget;
 
-    public PolpRetryHandler(ILogger<PolpRetryHandler> logger, PolpApiCooldownStore? cooldown = null)
+    public PolpRetryHandler(ILogger<PolpRetryHandler> logger, PolpApiCooldownStore? cooldown = null, PolpRequestBudget? budget = null)
         : this(Task.Delay, Random.Shared.NextDouble, AttemptTimeout, TimeProvider.System, logger)
     {
         _cooldown = cooldown;
+        _budget = budget;
     }
 
     internal PolpRetryHandler(Func<TimeSpan, CancellationToken, Task> delay, Func<double> random,
@@ -37,11 +39,12 @@ public sealed class PolpRetryHandler : DelegatingHandler
 
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
-        var retryable = request.Method == HttpMethod.Get || request.Method == HttpMethod.Head;
+        var retryable = (request.Method == HttpMethod.Get || request.Method == HttpMethod.Head) && !PolpCallContext.SingleAttempt;
 
         for (var attempt = 1; ; attempt++)
         {
             if (_cooldown is not null) await _cooldown.CheckAsync(cancellationToken);
+            if (_budget is not null) await _budget.ReserveAsync(request, cancellationToken);
             var isLast = !retryable || attempt >= MaxAttempts;
             HttpResponseMessage response;
 
@@ -52,8 +55,14 @@ public sealed class PolpRetryHandler : DelegatingHandler
                 {
                     response = await base.SendAsync(request, attemptCts.Token);
                 }
+                catch (HttpRequestException)
+                {
+                    PolpCheckMetrics.Call(CallClass, "network");
+                    throw;
+                }
                 catch (OperationCanceledException ex) when (!cancellationToken.IsCancellationRequested)
                 {
+                    PolpCheckMetrics.Call(CallClass, "timeout");
                     if (isLast)
                         throw new TaskCanceledException($"A Polp não respondeu em {_attemptTimeout.TotalSeconds:0} s.", ex);
 
@@ -63,6 +72,7 @@ public sealed class PolpRetryHandler : DelegatingHandler
                 }
             }
 
+            PolpCheckMetrics.Call(CallClass, PolpCheckMetrics.CallOutcome((int)response.StatusCode));
             if (response.StatusCode == HttpStatusCode.TooManyRequests && _cooldown is not null)
             {
                 var retryAt = _time.GetUtcNow().UtcDateTime + (RetryAfter(response) ?? TimeSpan.FromSeconds(30));
@@ -87,6 +97,8 @@ public sealed class PolpRetryHandler : DelegatingHandler
             await _delay(wait, cancellationToken);
         }
     }
+
+    private PolpCallClass CallClass => _budget?.Classify() ?? PolpCallContext.Class ?? PolpCallClass.Maintenance;
 
     private static bool IsTransient(HttpStatusCode status) =>
         status == HttpStatusCode.TooManyRequests || (int)status >= 500;

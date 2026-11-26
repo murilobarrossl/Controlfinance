@@ -1989,3 +1989,31 @@
     transition: none;
   }
 }
+
+@media (max-width: 44em) {
+  .investimentos .investimentos__section[hidden] { display: none; }
+  .investimentos .inv-summary { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .8rem 1rem; }
+  .investimentos .inv-summary__item:nth-child(n) { padding: 0; border: 0; min-width: 0; }
+  .investimentos .inv-summary__item:first-child { grid-column: 1 / -1; }
+  .inv-summary__item:first-child .inv-summary__value { font-size: 1.65rem; }
+  .investimentos .inv-summary__item:not(:first-child) .inv-summary__value { font-size: 1.2rem; }
+  .investimentos .investimentos__section { padding-block-start: 0; border-top: 0; }
+  .inv-group__toggle { min-height: 48px; }
+  .inv-page .inv-page__figures { gap: .85rem; }
+  .investimentos .inv-row__button { grid-template-columns: auto minmax(0, 1fr) fit-content(46%); gap: .55rem; }
+  .investimentos .inv-row__chevron { display: none; }
+  .investimentos .inv-row__balance { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+  .investimentos .inv-row__institution-text, .investimentos .inv-row__name { white-space: normal; overflow-wrap: anywhere; }
+
+  .investimentos__modality { display: grid; gap: .35rem; margin-block: .65rem; color: var(--color-text-secondary); font-size: .83rem; }
+  .investimentos__modality select {
+    width: 100%; min-height: 44px; padding: .5rem; border: 1px solid var(--color-border-strong);
+    border-radius: var(--radius-md); color: var(--color-text-primary); background: var(--color-surface); font: inherit; font-size: 1rem;
+  }
+}
+@media (max-width: 44em) {
+  .modality-choices { display: flex; align-items: stretch; gap: .45rem; overflow-x: auto; padding-block: .35rem; }
+  .modality-choices button { flex: none; min-height: 44px; padding: .45rem .85rem; background: transparent; border: 1px solid var(--color-border); border-radius: var(--radius-pill); font: inherit; font-size: .83rem; cursor: pointer; }
+  .modality-choices [aria-pressed="true"] { background: var(--color-surface-hover); border-color: var(--color-text-tertiary); }
+  .investimentos .inv-row__button { padding-block: .9rem; }
+}

@@ -37,6 +37,20 @@ public static class ConfigSecrets
         RequireStrong(config, "JwtSettings:SecretKey", errors);
         RequireStrong(config, "Encryption:Key", errors);
 
+        if (!isDevelopment && !EmailVerification.IsRequired(config))
+            errors.Add("Auth:RequireEmailVerification=false só é aceito em Development");
+
+        // O IP do cliente decide limites de login/cadastro e a vez de cada origem na fila da Polp. Sem uma escolha
+        // explícita, atrás de um proxy todos os usuários pareceriam um só IP (um bloqueio de login travaria todos);
+        // NoProxy=true declara que a aplicação recebe as conexões diretamente, sem proxy na frente.
+        var forwarded = config.GetSection("ForwardedHeaders");
+        if (!isDevelopment
+            && (forwarded.GetSection("KnownProxies").Get<string[]>() ?? []).Length == 0
+            && (forwarded.GetSection("KnownNetworks").Get<string[]>() ?? []).Length == 0
+            && !forwarded.GetValue<bool>("TrustAllProxies")
+            && !forwarded.GetValue<bool>("NoProxy"))
+            errors.Add("ForwardedHeaders: informe KnownProxies/KnownNetworks, TrustAllProxies=true ou NoProxy=true");
+
         if (IsPolpEnabled(config))
         {
             RequireStrong(config, "Polp:WebhookToken", errors);

@@ -502,3 +502,15 @@
     margin-right: 0;
   }
 }
+
+@media (max-width: 44em) {
+  .record-detail { gap: 1.1rem; }
+  .record-detail__grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr)); gap: .8rem 1rem; }
+  .record-detail__field { min-width: 0; overflow-wrap: anywhere; }
+  .record-detail__back, .record-detail__text-button, .record-detail__add-button { min-height: 44px; }
+  .record-detail__method { flex-wrap: wrap; }
+}
+
+@media (max-width: 44em) {
+  .record-detail__disclosure-title { margin: 0; font-size: 1rem; font-weight: 500; }
+}

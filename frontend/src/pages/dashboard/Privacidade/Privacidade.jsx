@@ -37,11 +37,13 @@ function PrivacySection({ id, active, title, children, className = "" }) {
 
 // Tudo que o titular pode fazer sobre os próprios dados, num lugar só e funcionando de verdade
 // (cada botão chama um endpoint real; nenhum só muda texto na tela).
+const ENDED_LABELS = { REVOKED: "Autorização revogada no banco", EXPIRED: "Autorização expirada", REJECTED: "Autorização recusada" };
+
 export default function Privacidade() {
   usePageTitle("Privacidade e dados");
   const navigate = useNavigate();
   const { user, logout, updateUser } = useAuth();
-  const { accounts, connections: bankConnections, connectionsStatus, disconnectConnection } = useAccount();
+  const { accounts, knownConnections: bankConnections, connectionsStatus, disconnectConnection } = useAccount();
 
   const [activeSection, setActiveSection] = useState("data");
   const [mobileDetail, setMobileDetail] = useState(false);
@@ -85,6 +87,7 @@ export default function Privacidade() {
         label: c.institutionName || "Instituição conectada",
         accountNames: accounts.filter((a) => a.localIntegrationId === c.id).map((a) => a.name),
         lastSyncedAt: c.lastSyncedAt,
+        endedLabel: ENDED_LABELS[c.connectionStatus] ?? null,
       }));
   }, [accounts, bankConnections]);
 
@@ -195,7 +198,7 @@ export default function Privacidade() {
               automaticamente, mesmo que você exclua a conta antes.
             </li>
           )}
-          <li><strong>Reserva de emergência e metas de economia:</strong> as metas (nome, valor-alvo e prazo) ficam na sua conta, nos nossos servidores, com nome e valor-alvo cifrados, até você removê-las em Investimentos ou excluir a conta. Da reserva e das metas guardamos só quais investimentos você vinculou a cada uma, apagados junto com a conexão bancária ou a conta. Os valores vêm sempre dos saldos informados pelos bancos.</li>
+          <li><strong>Reserva de emergência e metas de economia:</strong> as metas (nome, valor-alvo e prazo) ficam na sua conta, nos nossos servidores, com nome e valor-alvo cifrados, até você removê-las em Investimentos ou excluir a conta; uma meta cujos investimentos vinculados vinham todos de um banco é apagada quando você o desconecta. Da reserva e das metas guardamos só quais investimentos você vinculou a cada uma, apagados junto com a conexão bancária ou a conta. Os valores vêm sempre dos saldos informados pelos bancos.</li>
           <li><strong>Neste navegador:</strong> a conta selecionada no painel e uma conexão bancária em andamento, só para facilitar o uso. São apagados ao sair da conta.</li>
         </ul>
         <p className="privacidade__text">
@@ -217,7 +220,7 @@ export default function Privacidade() {
               <li key={c.id}>
                 <div>
                   <strong>{c.label}</strong>
-                  <span>{c.accountNames.join(" · ")}</span>
+                  {c.endedLabel ? <span>{c.endedLabel}</span> : <span>{c.accountNames.join(" · ")}</span>}
                   {c.lastSyncedAt && (
                     <span>Última sincronização: {new Date(c.lastSyncedAt).toLocaleString("pt-BR")}</span>
                   )}

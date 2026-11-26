@@ -57,6 +57,7 @@ public class PolpWebhookController(
 
         if (!TryParse(body, out var evt)) return BadRequest();
         if (evt is null) return Ok();
+        if (evt.Event == "consents") evt = evt with { Priority = PolpInboxPriority.Interactive };
 
         try
         {

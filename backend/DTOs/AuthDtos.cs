@@ -74,6 +74,7 @@ public class UserInfoDto
     public string Name { get; set; } = string.Empty;
     public string Email { get; set; } = string.Empty;
     public string? DocumentType { get; set; }
+    public bool EmailVerified { get; set; }
     public bool DueRemindersEnabled { get; set; }
     public bool MonthlySummaryEnabled { get; set; }
     /// <summary>Versão vigente da Política de Privacidade quando o usuário ainda não registrou ciência
@@ -96,4 +97,9 @@ public class ConfirmPasswordDto
 {
     [Required(ErrorMessage = "Informe sua senha para confirmar.")]
     public string Password { get; set; } = string.Empty;
+}
+
+public class EmailVerificationConfirmDto
+{
+    public string? Token { get; set; }
 }

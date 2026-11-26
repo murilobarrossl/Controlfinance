@@ -29,3 +29,11 @@
 a.dh-mini__row { padding-inline: 0.5rem; }
 a.dh-mini__row:hover { background: var(--color-surface-hover); }
 .dh-mini__row:focus-visible, .dh-mini__link:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+
+@media (max-width: 44em) {
+  .dashboard-home .dashboard-home__recent { border-top: 0; padding-top: 0; }
+  .dashboard-home .dashboard-panel__header .dh-mini__link { display: inline-flex; align-items: center; min-height: 44px; }
+  .dh-mini__row { grid-template-columns: auto minmax(0, 1fr) fit-content(45%); gap: .75rem; padding-block: .8rem; }
+  .dh-mini__investment { grid-template-columns: minmax(0, 1fr) fit-content(45%); }
+  .dh-mini__amount { overflow-wrap: anywhere; }
+}

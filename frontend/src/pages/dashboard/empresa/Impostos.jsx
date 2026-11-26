@@ -1,4 +1,6 @@
-import { useEffect, useMemo, useState } from "react";
+import usePhoneLayout from "../../../hooks/usePhoneLayout.js";
+import { ViewSelector } from "../../../components/ui/MobileViews/MobileViews.jsx";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { getTaxes } from "../../../api/taxes.js";
 import { isAbortError } from "../../../api/client.js";
@@ -98,6 +100,16 @@ export default function Impostos() {
     return parsed && parsed <= lastMonth ? parsed : lastMonth;
   }, [params, lastMonth]);
   const { scopeKey, scopeQuery, dataRefreshKey, accountsStatus } = useAccount();
+  const phone = usePhoneLayout();
+  const [view, setView] = useState("Pagamentos");
+  const paymentHeading = useRef(null);
+  const focusPayments = useRef(false);
+  useEffect(() => {
+    if (view === "Pagamentos" && focusPayments.current) {
+      focusPayments.current = false;
+      paymentHeading.current?.focus();
+    }
+  }, [view]);
   const [result, setResult] = useState(null);
 
   const year = month.getUTCFullYear();
@@ -117,7 +129,7 @@ export default function Impostos() {
   }, [key, year, monthNumber, scopeKey, scopeQuery, accountsStatus]);
 
   if (accountsStatus === "error") return <p className="receitas-despesas__error">Não foi possível carregar as contas.</p>;
-  if (accountsStatus === "ready" && !scopeKey) return <NoBankAccount />;
+  if (accountsStatus === "ready" && !scopeKey) return <NoBankAccount title="Impostos" subject="taxes" />;
 
   const goTo = (date) => setParams(monthParam(date) === monthParam(lastMonth) ? {} : { mes: monthParam(date) });
   const shift = (months) => goTo(new Date(Date.UTC(year, monthNumber - 1 + months, 1)));
@@ -156,15 +168,16 @@ export default function Impostos() {
             />
           </div>
 
-          <section className="cash-month__section" aria-labelledby="taxes-payments">
-            <h2 id="taxes-payments" className="cash-analysis__title">
+          {phone && <ViewSelector label="Consultar impostos" options={["Pagamentos", "Meses do ano"]} value={view} onChange={setView} />}
+          <section hidden={phone && view !== "Pagamentos"} className="cash-month__section" aria-labelledby="taxes-payments">
+            <h2 ref={paymentHeading} tabIndex={-1} id="taxes-payments" className="cash-analysis__title">
               Pagamentos identificados
               {data && data.count > 0 && <span className="taxes__count">{data.count}</span>}
             </h2>
             {data ? <PaymentList payments={data.payments} monthLabel={label} /> : <Skeleton width="100%" height="10rem" />}
           </section>
 
-          <section className="cash-month__section" aria-labelledby="taxes-year">
+          <section hidden={phone && view !== "Meses do ano"} className="cash-month__section" aria-labelledby="taxes-year">
             <div className="taxes__year-head">
               <h2 id="taxes-year" className="cash-analysis__title">
                 {`Meses de ${year}`}
@@ -177,7 +190,13 @@ export default function Impostos() {
               />
             </div>
             {data ? (
-              <YearMonths year={year} months={data.months} selected={monthNumber} lastMonth={lastMonth} onSelect={goTo} />
+              <YearMonths year={year} months={data.months} selected={monthNumber} lastMonth={lastMonth} onSelect={(date) => {
+                goTo(date);
+                if (phone) {
+                  focusPayments.current = true;
+                  setView("Pagamentos");
+                }
+              }} />
             ) : (
               <Skeleton width="100%" height="12rem" />
             )}

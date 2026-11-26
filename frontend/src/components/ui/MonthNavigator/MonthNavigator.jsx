@@ -1,3 +1,4 @@
+import usePhoneLayout from "../../../hooks/usePhoneLayout.js";
 import { ChevronDownIcon } from "../icons/FeatureIcons.jsx";
 import { toIsoDate } from "../../../utils/monthLabel.js";
 import "./MonthNavigator.css";
@@ -37,6 +38,7 @@ function PeriodArrows({ period, unit, value, onChange }) {
 }
 
 export default function MonthNavigator({ period, onChange }) {
+  const phone = usePhoneLayout();
   const month = monthName.format(period.date);
   return (
     <div className="month-navigator">
@@ -49,9 +51,9 @@ export default function MonthNavigator({ period, onChange }) {
         ))}
       </div>
       <div className="month-navigator__controls">
-        <PeriodArrows period={period} unit="ano" value={period.key.slice(0, 4)} onChange={onChange} />
+        {(!phone || period.annual) && <PeriodArrows period={period} unit="ano" value={period.key.slice(0, 4)} onChange={onChange} />}
         {!period.annual && (
-          <PeriodArrows period={period} unit="mes" value={month[0].toUpperCase() + month.slice(1)} onChange={onChange} />
+          <PeriodArrows period={period} unit="mes" value={phone ? period.label : month[0].toUpperCase() + month.slice(1)} onChange={onChange} />
         )}
       </div>
     </div>

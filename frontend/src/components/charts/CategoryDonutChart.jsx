@@ -1,3 +1,4 @@
+import usePhoneLayout from "../../hooks/usePhoneLayout.js";
 import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer } from "recharts";
 import { TOOLTIP_STYLE, TOOLTIP_ITEM_STYLE } from "./chartTheme.js";
 import { donutSliceColors } from "../../utils/categoryColors.js";
@@ -13,6 +14,7 @@ export default function CategoryDonutChart({
   centerCaption = "Total",
   palette,
 }) {
+  const phone = usePhoneLayout();
   const format = (value) => (formatValue ? formatValue(value) : value);
   const total = data.reduce((sum, entry) => sum + entry.value, 0);
   const colors = donutSliceColors(data, palette);
@@ -41,7 +43,7 @@ export default function CategoryDonutChart({
                 <Cell key={entry.key ?? entry.name ?? index} fill={colors[index]} />
               ))}
             </Pie>
-            <Tooltip
+            <Tooltip trigger={phone ? "click" : "hover"}
               formatter={(value, name) => [
                 `${format(value)}${total > 0 ? ` (${Math.round((value / total) * 100)}%)` : ""}`,
                 name,

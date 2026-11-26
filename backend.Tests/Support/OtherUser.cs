@@ -26,7 +26,7 @@ public sealed record OtherUser(
         var user = new User
         {
             Name = "Outra Pessoa", Email = $"{Guid.NewGuid():N}@teste.com",
-            DocumentHash = Guid.NewGuid().ToString("N"), PasswordHash = "x"
+            DocumentHash = Guid.NewGuid().ToString("N"), PasswordHash = "x", EmailVerifiedAt = DateTime.UtcNow
         };
         t.Db.Users.Add(user);
         t.Db.SaveChanges();

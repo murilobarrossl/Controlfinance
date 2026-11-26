@@ -332,3 +332,17 @@
     );
   }
 }
+
+@media (max-width: 44em) {
+  .login { min-height: 100svh; align-content: start; }
+  .login__intro { padding: .35rem var(--gutter); background: var(--color-bg); border-bottom: 1px solid var(--color-border); }
+  .login__intro::before { display: none; }
+  .login__panel { padding: 1.35rem var(--gutter) 2rem; }
+  .login__card { gap: 1rem; }
+  .login__methods { display: flex; border-bottom: 1px solid var(--color-border); }
+  .login__methods a { flex: 1; display: grid; place-items: center; min-height: 44px; font-size: .92rem; text-decoration: none; color: var(--color-text-secondary); border-bottom: 2px solid transparent; }
+  .login__methods [aria-current] { color: white; border-color: var(--color-accent); }
+  .login__fields { gap: .85rem; }
+  .login__input { background: var(--color-surface); }
+  .login__highlights { padding: .35rem 0; border: 0; }
+}

@@ -6,6 +6,7 @@ import "./NavUserMenu.css";
 
 export default function NavUserMenu({ user, onLogout }) {
   const [open, setOpen] = useState(false);
+  const triggerRef = useRef(null);
   const rootRef = useRef(null);
 
   useEffect(() => {
@@ -19,9 +20,15 @@ export default function NavUserMenu({ user, onLogout }) {
   const firstName = user?.name?.split(" ")[0];
 
   return (
-    <div className="nav-user-menu" ref={rootRef}>
+    <div className="nav-user-menu" ref={rootRef} onKeyDown={(event) => {
+      if (open && event.key === "Escape") {
+        setOpen(false);
+        triggerRef.current?.focus();
+      }
+    }}>
       <button
         type="button"
+        ref={triggerRef}
         className="nav-user-menu__trigger"
         onClick={() => setOpen((prev) => !prev)}
         aria-expanded={open}

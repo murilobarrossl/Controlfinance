@@ -67,7 +67,7 @@ export function PaidAmountCell({ status, amount }) {
   if (amount != null) {
     const unmarked = status == null;
     return (
-      <td
+      <td data-label="Pago no mês"
         className={`biz-table__numeric registry__paid-amount${unmarked ? " registry__paid-amount--unmarked" : ""}`}
         title={unmarked ? "Identificado pelo banco, desmarcado por você" : "Identificado pelo banco"}
       >
@@ -76,7 +76,7 @@ export function PaidAmountCell({ status, amount }) {
     );
   }
   if (status === "Manual") {
-    return <td className="biz-table__numeric registry__paid-amount registry__paid-amount--unconfirmed">Não confirmado pelo banco</td>;
+    return <td data-label="Pago no mês" className="biz-table__numeric registry__paid-amount registry__paid-amount--unconfirmed">Não confirmado pelo banco</td>;
   }
-  return <td className="biz-table__numeric registry__muted">—</td>;
+  return <td data-label="Pago no mês" className="biz-table__numeric registry__muted">—</td>;
 }

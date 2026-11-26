@@ -21,7 +21,7 @@ export default function PoliticaDePrivacidade() {
   }, []);
 
   return (
-    <LegalPageLayout kicker="Legal" title="Política de privacidade" updatedAt={`20 de novembro de 2026 (versão ${PRIVACY_VERSION})`}>
+    <LegalPageLayout kicker="Legal" title="Política de privacidade" updatedAt={`24 de novembro de 2026 (versão ${PRIVACY_VERSION})`}>
       <h2>Resumo</h2>
       <ul>
         <li>Coletamos o mínimo para o painel funcionar. O número do seu CPF/CNPJ não fica guardado, e não pedimos telefone.</li>
@@ -30,7 +30,28 @@ export default function PoliticaDePrivacidade() {
         <li>No painel, em <strong>Privacidade e dados</strong>, você baixa uma cópia de tudo, desconecta bancos, desliga e-mails e exclui a conta.</li>
       </ul>
 
-      <h2>O que mudou nesta versão (20 de novembro de 2026)</h2>
+      <h2>O que mudou nesta versão (24 de novembro de 2026)</h2>
+      <p>
+        Os limites de tentativas de login, cadastro e exclusão de conta passaram a valer em todos os servidores do Control
+        Finance: em vez de ficar só na memória de cada servidor, a contagem é guardada no banco, com códigos irreversíveis
+        derivados do IP e do e-mail ou CPF/CNPJ digitado (nunca os próprios dados), e apagada depois que a janela de 15
+        minutos termina.
+      </p>
+      <p>
+        Quando você inicia, verifica ou retoma uma conexão bancária, ou pede a atualização de um saldo, guardamos um código
+        irreversível derivado do seu endereço IP (nunca o próprio IP) enquanto essa operação aguarda ou está em andamento,
+        para repartir entre os usuários a capacidade da integração bancária e conter abusos. Uma verificação aguarda no
+        máximo 2 minutos. O código é apagado quando a operação termina ou expira, normalmente em poucos segundos; se o
+        serviço estiver fora do ar, a remoção acontece quando ele voltar a funcionar.
+      </p>
+
+      <h2>O que mudou na versão de 23 de novembro de 2026</h2>
+      <p>
+        Ao desconectar um banco, uma meta de economia cujos investimentos e caixinhas vinculados vinham todos desse banco
+        passa a ser apagada junto com os dados dele. Metas que também usam investimentos de outro banco continuam guardadas.
+      </p>
+
+      <h2>O que mudou na versão de 20 de novembro de 2026</h2>
       <ul>
         <li>
           Autorização de Open Finance que expira ou é revogada no banco: os dados que vieram daquele banco deixam de ser
@@ -264,7 +285,7 @@ export default function PoliticaDePrivacidade() {
 
       <p><strong>Dados técnicos</strong></p>
       <ul>
-        <li>Endereço IP: usado só em memória, por até 15 minutos e já convertido em código irreversível, para limitar tentativas de login, cadastro e exclusão de conta.</li>
+        <li>Endereço IP e o e-mail ou CPF/CNPJ digitado no login, no cadastro ou na exclusão de conta: para limitar tentativas, guardamos no banco só códigos irreversíveis derivados deles (nunca o IP nem o que foi digitado) com a contagem de tentativas de uma janela de 15 minutos. Ao fim da janela o registro deixa de valer e é apagado, em geral em poucos minutos e, no máximo, na limpeza diária seguinte. Ao iniciar, verificar ou retomar uma conexão bancária e ao atualizar um saldo, um código irreversível derivado do IP (nunca o IP) fica gravado enquanto a operação aguarda ou está em andamento e é apagado quando ela termina ou expira (normalmente em segundos; com o serviço fora do ar, quando ele voltar).</li>
         <li>Data da sua última atividade (login ou uso do painel com a sessão aberta), registrada no máximo a cada 12 horas, e quais avisos de exclusão por inatividade já foram enviados. Sincronizações bancárias e outros processos automáticos não contam como atividade.</li>
         <li>
           Registros de acesso (data, hora, tipo de evento e IP de cada login): o Marco Civil da Internet (art. 15) obriga
@@ -305,7 +326,8 @@ export default function PoliticaDePrivacidade() {
         </li>
         <li>Lembrete de vencimento: execução de contrato; você pode desligar a qualquer momento.</li>
         <li>Aviso mensal: seu consentimento (só é enviado se você ligar a opção); pode ser retirado a qualquer momento.</li>
-        <li>Limitar tentativas de acesso e proteger a conta: legítimo interesse (art. 7º, IX, e art. 10, II), usando só o estritamente necessário (para isso, o IP fica em memória por até 15 minutos e não é gravado).</li>
+        <li>Limitar tentativas de acesso e proteger a conta: legítimo interesse (art. 7º, IX, e art. 10, II), usando só o estritamente necessário (para isso, guardamos só códigos irreversíveis do IP e do identificador digitado, com a contagem de tentativas de uma janela de 15 minutos, apagados depois que a janela termina).</li>
+        <li>Repartir entre os usuários a capacidade da integração bancária (conexão, verificação, retomada e atualização de saldo) e conter abusos: legítimo interesse (art. 7º, IX, e art. 10, II), usando só um código irreversível derivado do IP, gravado apenas enquanto a operação aguarda ou está em andamento e apagado quando ela termina ou expira.</li>
         <li>Registros de acesso, quando gravados: cumprimento de obrigação legal (art. 7º, II; Marco Civil da Internet, art. 15).</li>
         <li>Investimentos e caixinhas importados, e as projeções feitas com eles: execução de contrato, a seu pedido, ao conectar o banco.</li>
         <li>Contratos de empréstimo importados (só CPF): execução de contrato, a seu pedido, ao conectar o banco e autorizar operações de crédito.</li>
@@ -377,7 +399,7 @@ export default function PoliticaDePrivacidade() {
 
       <h2>7. Por quanto tempo guardamos</h2>
       <ul>
-        <li>Cadastro, reserva de emergência, metas de economia, edições e preferências: até você excluir a conta (ou remover o item).</li>
+        <li>Cadastro, reserva de emergência, metas de economia, edições e preferências: até você excluir a conta (ou remover o item). Uma meta cujos investimentos vinculados vinham todos de um banco é apagada quando esse banco é desconectado.</li>
         <li>Dados de um banco conectado, inclusive investimentos, caixinhas e contratos de empréstimo: até você desconectar esse banco ou excluir a conta. Ao desconectar, apagamos na hora os dados importados dele (em contas CNPJ, veja a exceção logo abaixo). Se a autorização expirar ou for revogada no banco, esses dados deixam de ser usados no painel e em qualquer cálculo assim que o Control Finance recebe o novo status, ficam só guardados (e entram na cópia que você baixa em Privacidade e dados) e são apagados após 30 dias, como numa desconexão. Para voltar a usar, conecte o banco de novo. Um prazo máximo para o histórico importado (extrato, movimentações de investimento e histórico de posições e de caixinhas) pode ser configurado; o prazo em vigor aparece em Privacidade e dados, no painel.</li>
         <li>Marcação de reserva e regras de rendimento em aplicações importadas: até você removê-las, desconectar o banco da aplicação ou excluir a conta.</li>
         <li>

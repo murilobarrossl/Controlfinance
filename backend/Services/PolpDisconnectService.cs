@@ -118,6 +118,7 @@ public class PolpDisconnectService(AppDbContext db, IPolpService polp, IIntegrat
         integrationLock.RunAsync(db, local.Id, async () =>
         {
             var authorizationIds = await CancelStoredConsentMetadataAsync(local.Id, ct);
+            await DeleteGoalsBuiltOnConnectionAsync(local, ct);
             await db.InvestmentSyncStates.Where(x => x.UserId == local.UserId && x.IntegrationId == local.Id).ExecuteDeleteAsync(ct);
             await db.InvestmentSyncSchedules.Where(x => x.UserId == local.UserId && x.IntegrationId == local.Id).ExecuteDeleteAsync(ct);
             await db.ImportedInvestments.Where(x => x.UserId == local.UserId && x.IntegrationId == local.Id).ExecuteDeleteAsync(ct);
@@ -126,6 +127,24 @@ public class PolpDisconnectService(AppDbContext db, IPolpService polp, IIntegrat
             await DeleteConnectionDataAsync(local.UserId, local.PolpIntegrationId, ct);
             return authorizationIds;
         }, ct);
+
+    // Os vínculos saem em cascata com os investimentos; a meta só sai quando todos os vínculos dela eram desta
+    // conexão, para não apagar o planejamento que também usa investimentos de outro banco.
+    private async Task DeleteGoalsBuiltOnConnectionAsync(PolpIntegration local, CancellationToken ct)
+    {
+        var links = await db.PlanningAllocations
+            .Where(a => a.UserId == local.UserId && a.GoalId != null)
+            .Select(a => new
+            {
+                GoalId = a.GoalId!.Value,
+                Removed = db.ImportedInvestments.Any(i => i.Id == a.ImportedInvestmentId && i.UserId == local.UserId && i.IntegrationId == local.Id)
+                    || db.ImportedReservedBalances.Any(r => r.Id == a.ImportedReservedBalanceId && r.UserId == local.UserId && r.IntegrationId == local.Id)
+            })
+            .ToListAsync(ct);
+        var goalIds = links.GroupBy(l => l.GoalId).Where(g => g.All(l => l.Removed)).Select(g => g.Key).ToList();
+        if (goalIds.Count == 0) return;
+        await db.SavingsGoals.Where(g => g.UserId == local.UserId && goalIds.Contains(g.Id)).ExecuteDeleteAsync(ct);
+    }
 
     private async Task<List<Guid>> CancelStoredConsentMetadataAsync(Guid integrationId, CancellationToken ct)
     {

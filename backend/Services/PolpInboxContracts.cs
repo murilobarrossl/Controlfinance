@@ -1,11 +1,19 @@
 namespace ControlFinance.API.Services;
 
 // Ordem de claim: High (avisos da Polp e o backfill de quem acabou de conectar) sempre antes de
-// Low (reconciliação), que é só rede de segurança e não pode atrasar um aviso real.
+// Low (reconciliação), que é só rede de segurança e não pode atrasar um aviso real. Interactive
+// (reconhecer um consentimento) tem faixa própria no worker: nunca espera atrás de um backfill.
 public enum PolpInboxPriority
 {
+    Interactive = -1,
     High = 0,
     Low = 1
+}
+
+public enum PolpInboxLane
+{
+    Interactive,
+    Bulk
 }
 
 public sealed record PolpInboxEvent(
@@ -28,6 +36,8 @@ public static class PolpInternalEvents
     public const string ReservedBalances = "internal.reserved-balances";
     public const string TransactionDetails = "internal.transaction-details";
     public const string Loans = "internal.loans";
+    public const string ConsentStatus = "internal.consent-status";
+    public const string InteractiveCall = "internal.interactive-call";
 }
 
 /// <summary>Não adianta tentar de novo: o evento vai para Dead.</summary>

@@ -18,6 +18,7 @@ public static class JobLockKeys
     public const long PolpReconciliation = 0x4346_4A4F_0000_0005;
     public const long InactiveAccounts = 0x4346_4A4F_0000_0006;
     public const long StartupMigrations = 0x4346_4A4F_0000_0007;
+    public const long ConsentCheckQueue = 0x4346_4A4F_0000_0008;
 }
 
 public static class JobLockExtensions

@@ -22,6 +22,7 @@ public class AppDbContext : DbContext, IDataProtectionKeyContext
     public DbSet<Transaction> Transactions => Set<Transaction>();
     public DbSet<PolpIntegration> PolpIntegrations => Set<PolpIntegration>();
     public DbSet<PolpApiCooldown> PolpApiCooldowns => Set<PolpApiCooldown>();
+    public DbSet<PolpCircuitState> PolpCircuitStates => Set<PolpCircuitState>();
     public DbSet<InvestmentSyncSchedule> InvestmentSyncSchedules => Set<InvestmentSyncSchedule>();
     public DbSet<PolpInvestmentAuthorization> PolpInvestmentAuthorizations => Set<PolpInvestmentAuthorization>();
     public DbSet<ImportedInvestment> ImportedInvestments => Set<ImportedInvestment>();
@@ -458,6 +459,11 @@ public class AppDbContext : DbContext, IDataProtectionKeyContext
             e.HasKey(x => x.ClientKey);
             e.Property(x => x.ClientKey).HasMaxLength(64);
         });
+        modelBuilder.Entity<PolpCircuitState>(e =>
+        {
+            e.HasKey(x => x.Name);
+            e.Property(x => x.Name).HasMaxLength(PolpCircuitState.NameMaxLength);
+        });
         modelBuilder.Entity<PolpInvestmentAuthorization>(e =>
         {
             e.HasKey(a => a.Id);
@@ -493,6 +499,8 @@ public class AppDbContext : DbContext, IDataProtectionKeyContext
             e.Property(w => w.DedupKey).IsRequired().HasMaxLength(PolpWebhookEvent.DedupKeyMaxLength);
             e.Property(w => w.Status).HasConversion<string>().HasMaxLength(16);
             e.Property(w => w.LastError).HasMaxLength(PolpWebhookEvent.LastErrorMaxLength);
+            e.Property(w => w.OwnerKey).HasMaxLength(PolpWebhookEvent.FairKeyMaxLength);
+            e.Property(w => w.SourceKey).HasMaxLength(PolpWebhookEvent.FairKeyMaxLength);
             // Dedupe só entre avisos ainda não processados: um aviso igual depois de Done precisa
             // virar linha nova, senão uma mudança real na Polp seria ignorada.
             e.HasIndex(w => w.DedupKey).IsUnique().HasFilter("\"Status\" IN ('Pending', 'Processing')");

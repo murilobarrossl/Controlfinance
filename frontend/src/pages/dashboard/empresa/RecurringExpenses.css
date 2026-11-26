@@ -213,3 +213,10 @@
     justify-content: flex-start;
   }
 }
+
+@media (max-width: 44em) {
+  .registry .recurring-expenses__table td[data-label]:not(:first-child) { display: block; }
+  .recurring-expenses__table .registry__row > td .registry__secondary { margin-top: .1rem; }
+  .recurring-expenses__history { min-width: 0; width: 100%; table-layout: fixed; }
+  .recurring-expenses__history :is(th, td) { padding-inline: .25rem; white-space: normal; overflow-wrap: anywhere; }
+}

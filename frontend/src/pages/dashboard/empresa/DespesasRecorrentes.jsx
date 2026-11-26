@@ -18,12 +18,14 @@ import { currentMonthStart, monthParam, parseMonthParam } from "../ReceitasDespe
 import { accountLabel, activityLabel, frequencyLabel } from "./recurringExpenseLabels.js";
 import { isCreditCardAccount } from "../../../utils/accountKind.js";
 import { useDebounced } from "./useRegistryData.js";
+import usePageTitle from "../../../hooks/usePageTitle.js";
 import "./RegistryList.css";
 import "./RecurringExpenses.css";
 
 const PAGE_SIZE = 25;
 
 export default function DespesasRecorrentes() {
+  usePageTitle("Despesas recorrentes");
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const lastMonth = currentMonthStart();
@@ -68,6 +70,8 @@ export default function DespesasRecorrentes() {
     setPage(1);
   };
 
+  if (accountsStatus === "ready" && !scopeKey) return <NoBankAccount title="Despesas recorrentes" subject="recurring" />;
+
   return (
     <div className="recurring-expenses-page">
     <BusinessModule title="Despesas recorrentes" ready>
@@ -77,7 +81,6 @@ export default function DespesasRecorrentes() {
             prevDisabled={year === 2000 && monthNumber === 1} nextDisabled={month >= lastMonth} />
         </div>
         {accountsStatus === "error" ? <p className="registry__error" role="alert">Não foi possível carregar as contas. Recarregue a página para tentar novamente.</p>
-          : accountsStatus === "ready" && !scopeKey ? <NoBankAccount />
           : ready?.error ? <div role="alert"><p className="registry__error">{ready.error}</p><button type="button" className="recurring-expenses__retry" onClick={() => setRetry((v) => v + 1)}>Tentar novamente</button></div>
           : <>
             <dl className="registry-summary summary-dividers" aria-busy={!data}>

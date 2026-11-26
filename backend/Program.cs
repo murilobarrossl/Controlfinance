@@ -58,6 +58,8 @@ builder.Services.AddScoped<PolpConsentMetadataService>();
 builder.Services.AddScoped<ControlFinance.API.Services.Investments.InvestmentImportStore>();
 builder.Services.AddScoped<ControlFinance.API.Services.Investments.PolpInvestmentImportService>();
 builder.Services.AddSingleton<PolpApiCooldownStore>();
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddSingleton<PolpRequestBudget>();
 builder.Services.AddScoped<PolpDisconnectService>();
 builder.Services.AddScoped<PolpLoanImportService>();
 builder.Services.AddScoped<PolpWebhookProcessor>();
@@ -242,8 +244,9 @@ if (ConfigSecrets.IsPolpEnabled(builder.Configuration))
 {
     builder.Services.AddTransient<PolpRetryHandler>();
     // O timeout de cada tentativa fica no PolpRetryHandler; este só não pode cortar antes do pior
-    // caso dele (3 × 15 s + até 2 esperas de Retry-After de 10 s).
-    builder.Services.AddHttpClient<IPolpService, PolpService>(c => c.Timeout = TimeSpan.FromSeconds(90))
+    // caso dele (3 × 15 s, até 2 esperas de Retry-After de 10 s e até 3 esperas de 1 min por vaga no
+    // PolpRequestBudget em segundo plano).
+    builder.Services.AddHttpClient<IPolpService, PolpService>(c => c.Timeout = TimeSpan.FromMinutes(5))
         .AddHttpMessageHandler<PolpRetryHandler>();
 }
 else

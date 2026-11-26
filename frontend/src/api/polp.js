@@ -27,6 +27,12 @@ export const getBankConnections = ({ cursor, signal } = {}) =>
 export const getIntegrationStatus = async (integrationId) =>
   apiFetch(`/polp/integrations/${integrationId}`);
 
+export const requestIntegrationStatusCheck = async (integrationId) =>
+  apiFetch(`/polp/integrations/${integrationId}/status-check`, { method: "POST" });
+
+export const resumeIntegrationAuthorization = async (integrationId) =>
+  apiFetch(`/polp/integrations/${integrationId}/authorization`, { method: "POST" });
+
 // Não existe mais "sincronizar tudo agora": a Polp sincroniza por agenda e avisa o backend por
 // webhook. A única consulta na hora que sobrou é o saldo, a pedido do usuário: aqui de todas as
 // contas de uma conexão (limitada pela Polp; devolve 429 com retryAfterSeconds se todas foram

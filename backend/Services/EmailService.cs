@@ -33,14 +33,17 @@ public class EmailService
     //  EMAILS
     // ──────────────────────────────────────────
 
-    public Task SendWelcomeEmailAsync(string toEmail) =>
-        SendAsync(toEmail, "Sua conta no Control Finance foi criada", WelcomeHtml());
+    public Task SendWelcomeEmailAsync(string toEmail, string? verificationLink) =>
+        SendAsync(toEmail, "Sua conta no Control Finance foi criada", WelcomeHtml(verificationLink));
 
     public Task SendDueReminderAsync(string toEmail, int pendingCount, DateTime nearestDueDate) =>
         SendAsync(toEmail, "Você tem contas perto do vencimento", DueReminderHtml(pendingCount, nearestDueDate));
 
     public Task SendMonthlyNoticeAsync(string toEmail) =>
         SendAsync(toEmail, "Seu mês fechou: veja o resumo no Control Finance", MonthlyNoticeHtml());
+
+    public Task SendEmailVerificationAsync(string toEmail, string link) =>
+        SendAsync(toEmail, "Confirme seu e-mail no Control Finance", EmailVerificationHtml(link));
 
     public Task SendInactivityNoticeAsync(string toEmail, DateTime deletionDate) =>
         SendAsync(toEmail, "Sua conta no Control Finance será excluída por inatividade", InactivityNoticeHtml(deletionDate));
@@ -125,7 +128,7 @@ public class EmailService
             """, optional: false);
     }
 
-    private static string WelcomeHtml() => BaseHtml("Conta criada", """
+    private static string WelcomeHtml(string? verificationLink) => BaseHtml("Conta criada", $"""
         <h2 style="color:#1a1a2e;margin-top:0;">Olá!</h2>
         <p style="color:#444;line-height:1.6;">
           Sua conta no <strong>Control Finance</strong> foi criada.
@@ -134,10 +137,33 @@ public class EmailService
           No painel você pode conectar seus bancos (via Open Finance, com a sua autorização),
           ver receitas, despesas, cartões e relatórios, e acompanhar metas.
         </p>
+        {(verificationLink is null ? "" : VerificationBlock(verificationLink))}
         <p style="color:#444;line-height:1.6;">
           Se não foi você quem criou esta conta, responda a este e-mail para avisar o suporte.
         </p>
         """);
+
+    private static string VerificationBlock(string link)
+    {
+        var href = System.Net.WebUtility.HtmlEncode(link);
+        return $"""
+            <p style="color:#444;line-height:1.6;">
+              Para conectar um banco, confirme que este e-mail é seu.
+            </p>
+            <p style="margin:24px 0;">
+              <a href="{href}" style="background:#1a1a2e;color:#ffffff;padding:12px 20px;border-radius:6px;text-decoration:none;font-weight:700;">Confirmar e-mail</a>
+            </p>
+            <p style="color:#444;line-height:1.6;">O link vale por 24 horas.</p>
+            """;
+    }
+
+    private static string EmailVerificationHtml(string link) => BaseHtml("Confirme seu e-mail", $"""
+        <h2 style="color:#1a1a2e;margin-top:0;">Confirme seu e-mail</h2>
+        {VerificationBlock(link)}
+        <p style="color:#444;line-height:1.6;">
+          Se não foi você quem criou esta conta, ignore este e-mail.
+        </p>
+        """, optional: false);
 
     private static string DueReminderHtml(int pendingCount, DateTime nearestDueDate)
     {

@@ -108,8 +108,11 @@ export async function apiRequest(endpoint, options = {}) {
 }
 
 export async function readError(response) {
-  if (response.status === 408 || response.status === 504) return ERROR_MESSAGES.timeout;
-  if (response.status >= 500) return ERROR_MESSAGES.server;
+  return (await parseError(response)).message;
+}
+
+async function parseError(response) {
+  if (response.status === 408 || response.status === 504) return { message: ERROR_MESSAGES.timeout, data: {} };
 
   const text = await response.text();
   let data = {};
@@ -118,10 +121,16 @@ export async function readError(response) {
   } catch {
     // resposta não é JSON válido, segue com data = {}
   }
+  // Só o 503 com código conhecido (capacidade ou serviço temporariamente indisponível) leva a mensagem do
+  // backend à tela; qualquer outro 5xx continua genérico para não expor detalhe interno.
+  if (response.status === 503 && typeof data.code === "string" && typeof data.message === "string") {
+    return { message: publicIntegrationMessage(data.message) || ERROR_MESSAGES.server, data };
+  }
+  if (response.status >= 500) return { message: ERROR_MESSAGES.server, data: {} };
   // Erros de validação (ex: ModelState do ASP.NET) trazem a causa específica em "errors":
   // isso é mais útil pro usuário do que o "title" genérico ("One or more validation errors...").
   const fieldErrors = data.errors ? Object.values(data.errors).flat().join(" ") : "";
-  return publicIntegrationMessage(fieldErrors || data.message) || ERROR_MESSAGES.unknown;
+  return { message: publicIntegrationMessage(fieldErrors || data.message) || ERROR_MESSAGES.unknown, data };
 }
 
 export const apiFetch = async (endpoint, options = {}) => {
@@ -138,8 +147,10 @@ export const apiFetch = async (endpoint, options = {}) => {
       }
     }
 
-    const error = new Error(await readError(response));
+    const { message, data } = await parseError(response);
+    const error = new Error(message);
     error.status = response.status;
+    error.data = data;
     throw error;
   }
 

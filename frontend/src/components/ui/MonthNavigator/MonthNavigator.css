@@ -78,3 +78,13 @@
     height: 2.75rem;
   }
 }
+
+@media (max-width: 44em) {
+  .month-navigator { display: flex; width: 100%; gap: .25rem .7rem; justify-content: space-between; }
+  .month-navigator__modes { border: 0; padding: 0; border-radius: var(--radius-md); background: var(--color-surface); }
+  .month-navigator .month-navigator__modes button { min-height: 44px; padding-inline: .5rem; border-radius: var(--radius-md); }
+  .month-navigator__controls { flex: 1; justify-content: flex-end; }
+  .month-navigator__group { justify-content: space-between; }
+  .month-navigator__value { padding: 0; min-width: 0; text-align: center; font-size: .84rem; }
+  .month-navigator__group button { width: 44px; height: 44px; }
+}

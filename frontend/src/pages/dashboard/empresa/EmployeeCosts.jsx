@@ -138,6 +138,7 @@ export default function EmployeeCosts({ employee }) {
   return (
     <Section
       id="employee-costs"
+      collapsible
       title="Custos adicionais"
       action={data && <AddButton onClick={() => setDialog({ cost: null })}>Adicionar custo</AddButton>}
     >

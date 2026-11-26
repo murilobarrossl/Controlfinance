@@ -5,8 +5,10 @@ import { isAbortError } from "../api/client.js";
 import { getCurrentUserId } from "../utils/authToken.js";
 import { buildScopes, resolveScope } from "../utils/accountScopes.js";
 import { useAuth } from "./AuthContext.jsx";
+import { BANK_CONNECTIONS_CHANGED } from "../services/polpConnection.js";
 
 const AccountContext = createContext(null);
+const ENDED_CONNECTION_STATUSES = new Set(["REVOKED", "EXPIRED", "REJECTED"]);
 
 function storageKey(name) {
   return `${name}:${getCurrentUserId() ?? "anonymous"}`;
@@ -35,7 +37,7 @@ export function AccountProvider({ children }) {
 
 function OwnedAccountProvider({ children }) {
   const [accounts, setAccounts] = useState([]);
-  const [connections, setConnections] = useState([]);
+  const [knownConnections, setKnownConnections] = useState([]);
   const [connectionsStatus, setConnectionsStatus] = useState("loading");
   const [connectionsRefreshing, setConnectionsRefreshing] = useState(false);
   const [connectors, setConnectors] = useState([]);
@@ -103,7 +105,7 @@ function OwnedAccountProvider({ children }) {
           if (cursor) cursors.add(cursor);
         } while (cursor && !signal.aborted);
         if (signal.aborted) return;
-        setConnections([...rows.values()]);
+        setKnownConnections([...rows.values()]);
         setConnectionsStatus("ready");
       })().catch((err) => {
         if (!isAbortError(err) && !signal.aborted) setConnectionsStatus("error");
@@ -116,7 +118,13 @@ function OwnedAccountProvider({ children }) {
     const visibleRefresh = () => { if (document.visibilityState === "visible") refresh(); };
     const timer = setInterval(visibleRefresh, 60000);
     document.addEventListener("visibilitychange", visibleRefresh);
-    return () => { controller.abort(); clearInterval(timer); document.removeEventListener("visibilitychange", visibleRefresh); };
+    window.addEventListener(BANK_CONNECTIONS_CHANGED, refresh);
+    return () => {
+      controller.abort();
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", visibleRefresh);
+      window.removeEventListener(BANK_CONNECTIONS_CHANGED, refresh);
+    };
   }, [dataRefreshKey]);
 
   const bumpDataRefresh = useCallback(() => {
@@ -182,6 +190,24 @@ function OwnedAccountProvider({ children }) {
 
   const dismissNotice = useCallback(() => setNotice(null), []);
 
+  // Autorização encerrada no banco fica guardada até a retenção acabar ou o usuário desconectar em
+  // Privacidade e dados, mas não é um banco disponível: não entra em seletor, estado vazio nem leitura.
+  const connections = useMemo(() => knownConnections.filter((c) => !ENDED_CONNECTION_STATUSES.has(c.connectionStatus)), [knownConnections]);
+  // Só AUTHORISED é banco conectado (status da Polp v2); AWAITING_AUTHORIZATION é conexão iniciada que o banco ainda
+  // não autorizou, e as contas só chegam depois. Toda página decide o estado vazio por aqui.
+  const bankStatus = useMemo(() => {
+    const authorised = connections.filter((c) => c.connectionStatus === "AUTHORISED");
+    if (authorised.length === 0) {
+      if (connections.length === 0 && connectionsStatus === "loading") return "loading";
+      if (connections.length === 0 && connectionsStatus === "error") return "error";
+      return connections.some((c) => c.connectionStatus === "AWAITING_AUTHORIZATION") ? "authorizing" : "none";
+    }
+    if (authorised.some((c) => c.accountsSync === "syncing")) return "syncing";
+    if (authorised.every((c) => c.accountsSync === "failed")) return "failed";
+    return "connected";
+  }, [connections, connectionsStatus]);
+  const noBankConnected = connectionsStatus === "ready" && (bankStatus === "none" || bankStatus === "authorizing");
+
   // Toda tela filtra pelo mesmo item que o seletor mostra como ativo. Sem um escopo explícito os
   // endpoints de lista tratam "sem filtro" como todas as contas juntas.
   const { groups: scopeGroups, items: scopes } = useMemo(() => buildScopes(accounts, connectors), [accounts, connectors]);
@@ -212,9 +238,8 @@ function OwnedAccountProvider({ children }) {
       ...connections.map((c) => {
         const name = c.institutionName || "Instituição conectada";
         const connector = connectors.find((item) => item.id === c.institutionId);
-        const status = ({ EXPIRED: "Conexão expirada", REVOKED: "Conexão revogada", REJECTED: "Conexão recusada" })[c.connectionStatus];
         return { key: `conn:${c.id}`, connectionId: c.id, name, label: name,
-          kindLabel: `${status || "Instituição"}${labels.get(name) > 1 ? ` · conexão …${c.id.slice(-6)}` : ""}`,
+          kindLabel: `Instituição${labels.get(name) > 1 ? ` · conexão …${c.id.slice(-6)}` : ""}`,
           color: connector?.color ? (connector.color.startsWith("#") ? connector.color : `#${connector.color}`) : null };
       }).sort((a, b) => a.name.localeCompare(b.name, "pt-BR"))];
   }, [connections, connectors]);
@@ -234,7 +259,10 @@ function OwnedAccountProvider({ children }) {
     () => ({
       accounts,
       connections,
+      knownConnections,
       connectionsStatus,
+      noBankConnected,
+      bankStatus,
       connectionsRefreshing,
       effectiveConnectionId,
       effectiveConnectionScope,
@@ -256,7 +284,7 @@ function OwnedAccountProvider({ children }) {
       notice,
       dismissNotice,
     }),
-    [accounts, connections, connectionsStatus, connectionsRefreshing, effectiveConnectionId, effectiveConnectionScope, connectionScopeGroups, setSelectedConnection, connectors, accountsStatus, scopeGroups, effectiveScope, scopeKey, scopeQuery, setSelectedScope, dataRefreshKey, bumpDataRefresh, disconnectConnection, removeManualAccount, defaultAccountId, changeDefaultAccount, notice, dismissNotice],
+    [accounts, connections, knownConnections, connectionsStatus, noBankConnected, bankStatus, connectionsRefreshing, effectiveConnectionId, effectiveConnectionScope, connectionScopeGroups, setSelectedConnection, connectors, accountsStatus, scopeGroups, effectiveScope, scopeKey, scopeQuery, setSelectedScope, dataRefreshKey, bumpDataRefresh, disconnectConnection, removeManualAccount, defaultAccountId, changeDefaultAccount, notice, dismissNotice],
   );
 
   return <AccountContext.Provider value={value}>{children}</AccountContext.Provider>;

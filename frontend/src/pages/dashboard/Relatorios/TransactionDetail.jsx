@@ -1,3 +1,4 @@
+import usePhoneLayout from "../../../hooks/usePhoneLayout.js";
 import { transactionTone } from "../../../utils/financialTone.js";
 import { resolveCategoryColor } from "../../../utils/categoryColors.js";
 import { useEffect, useState } from "react";
@@ -265,6 +266,7 @@ function DetailSkeleton() {
 }
 
 export default function TransactionDetail({ fromCard = false, fromList = false }) {
+  const phone = usePhoneLayout();
   useEffect(() => {
     if (!fromList) return;
     const listTitle = document.title;
@@ -389,7 +391,7 @@ export default function TransactionDetail({ fromCard = false, fromList = false }
         <header className="tx-detail__header">
           <div className="tx-detail__identity">
             <h1 id="tx-detail-title" className="tx-detail__title">
-              {!fromCard && logo}
+              {(!fromCard || phone) && logo}
               <span>{heading}</span>
             </h1>
             <p className="tx-detail__subtitle">
@@ -409,7 +411,7 @@ export default function TransactionDetail({ fromCard = false, fromList = false }
             )}
           </div>
           <div className={`tx-detail__header-end${fromCard ? " tx-detail__header-end--card" : ""}`}>
-            {fromCard && <span className="tx-detail__card-logo">{logo}</span>}
+            {fromCard && !phone && <span className="tx-detail__card-logo">{logo}</span>}
             <p className={`tx-detail__amount tx-detail__amount--${transactionTone(t.type, t.amount, isTransfer)}`}>
               <span aria-hidden="true">{income ? "+" : "−"}</span>
               {formatCurrency(t.amount)}

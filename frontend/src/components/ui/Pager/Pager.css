@@ -52,3 +52,9 @@
     transition: none;
   }
 }
+
+@media (max-width: 44em) {
+  .pager { gap: .4rem .7rem; }
+  .pager__controls { gap: .25rem; }
+  .pager button { width: 44px; height: 44px; }
+}

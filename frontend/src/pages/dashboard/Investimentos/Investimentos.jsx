@@ -1,3 +1,5 @@
+import usePhoneLayout from "../../../hooks/usePhoneLayout.js";
+import { ViewSelector } from "../../../components/ui/MobileViews/MobileViews.jsx";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router";
 import Skeleton from "../../../components/ui/Skeleton/Skeleton.jsx";
@@ -78,6 +80,9 @@ export default function Investimentos() {
     institutionLogoUrl: connectors.find((connector) => connector.id === connection.institutionId)?.logoUrl ?? null })), [rawConnections, connectors]);
   const planning = usePlanning();
   const [restored] = useState(() => readListState(owner, effectiveConnectionId));
+  const phone = usePhoneLayout();
+  const [view, setView] = useState(["Planejamento", "Simulador"].includes(restored?.view) ? restored.view : "Posições");
+  const [modalityKey, setModalityKey] = useState(restored?.modalityKey ?? "");
   const catalog = useImportedInvestments(owner, dataRefreshKey, effectiveConnectionId, restored?.pages);
   const [collapsedGroups, setCollapsedGroups] = useState(() => new Set(restored?.collapsed ?? []));
   const toggleGroup = (key) => setCollapsedGroups((prev) => {
@@ -88,7 +93,7 @@ export default function Investimentos() {
   const pendingScroll = useRef(restored?.scrollY ?? null);
   const saveListState = () => {
     try {
-      sessionStorage.setItem(listStateKey(owner), JSON.stringify({ scope: effectiveConnectionId ?? null, scrollY: window.scrollY,
+      sessionStorage.setItem(listStateKey(owner), JSON.stringify({ scope: effectiveConnectionId ?? null, scrollY: window.scrollY, view, modalityKey,
         collapsed: [...collapsedGroups], pages: { investments: catalog.investments.pages, "reserved-balances": catalog["reserved-balances"].pages } }));
     } catch { /* indisponível */ }
   };
@@ -134,6 +139,8 @@ export default function Investimentos() {
     return [...investmentData.map((row) => normalizeInvestment(row, false, allConnections)), ...reserves];
   }, [investmentData, reservedData, allConnections, accounts]);
   const groups = Object.values(MODALITIES).map((modality) => ({ modality, items: items.filter((item) => item.modality.key === modality.key) })).filter((group) => group.items.length);
+  const selectedModality = groups.find(({ modality }) => modality.key === modalityKey) ?? groups[0];
+  const visibleGroups = phone && selectedModality ? [selectedModality] : groups;
   const resolve = useLinkedResources(planning, items, allConnections, `${owner}:${dataRefreshKey}:${catalog.refreshSequence}`);
   const reserveEntries = resolve(planning.reserve);
   const goalEntries = Object.fromEntries(planning.goals.map((goal) => [goal.id, resolve(goal)]));
@@ -169,11 +176,7 @@ export default function Investimentos() {
     : planning.status === "error" || reserveSummary.failed ? "Indisponível"
     : !reserveSummary.count ? <span className="inv-summary__empty">Nenhum investimento</span>
     : reserveSummary.totals.length ? reserveSummary.totals.map((money) => <span className="inv-real__amount" key={money.currency}>{formatMoney(money)}</span>) : "Não informado";
-  if (allConnections.length === 0) {
-    if (connectionsStatus === "loading" || connectionsRefreshing)
-      return <Skeleton width="100%" height="12rem" />;
-    return <NoBankAccount />;
-  }
+  if (allConnections.length === 0) return <NoBankAccount title="Investimentos" subject="investments" />;
   const reserveNote = reserveSummary.count && !reserveSummary.loading ? summaryNote(reserveSummary) : null;
   const emptyTitle = failed ? "Não foi possível carregar os investimentos" : confirmedEmpty ? "Nenhum investimento informado pelo banco" : connections.length ? "Ainda não há investimentos para mostrar" : "Nenhuma conexão bancária encontrada";
   const emptyText = failed ? "Tente atualizar os dados novamente." : confirmedEmpty ? "Produtos que não foram compartilhados pelo banco não aparecem aqui, o que não significa saldo zero." : connections.length ? "Eles aparecem aqui assim que o banco enviar os dados." : "Os investimentos aparecem depois que um banco é conectado e envia os dados.";
@@ -198,23 +201,30 @@ export default function Investimentos() {
           <dd className="inv-summary__value">{loading ? <Skeleton width="3rem" height="1.75rem" /> : catalog["reserved-balances"].data.length}</dd></div>
       </dl>
     </header>
-    <section className="investimentos__section" aria-labelledby="investimentos-list-title">
+    {phone && <ViewSelector label="Consultar investimentos" options={["Posições", "Planejamento", "Simulador"]} value={view} onChange={setView} />}
+    <section hidden={phone && view !== "Posições"} className="investimentos__section" aria-labelledby="investimentos-list-title">
       <div className="investimentos__section-head"><h2 id="investimentos-list-title" className="investimentos__group-title">Seus investimentos</h2>
         {items.length > 0 && <p className="investimentos__lead">Aplicações e caixinhas não são somadas entre si, porque podem se sobrepor.</p>}</div>
       {loading && !items.length && <Skeleton width="100%" height="12rem" />}
       {!loading && !items.length && <div className="investimentos__empty"><p className="investimentos__empty-title">{emptyTitle}</p><p className="investimentos__hint">{emptyText}</p></div>}
-      {items.length > 0 && <div className="inv-groups">{groups.map(({ modality, items: groupItems }) => <ProductGroup key={modality.key} modality={modality} items={groupItems} collapsed={collapsedGroups.has(modality.key)} onToggle={() => toggleGroup(modality.key)} onOpen={saveListState} />)}</div>}
+      {phone && groups.length > 1 && <div className="modality-choices" role="group" aria-label="Modalidade">
+        {groups.map(({ modality, items: products }) => <button type="button" key={modality.key}
+          aria-pressed={selectedModality.modality.key === modality.key} onClick={() => setModalityKey(modality.key)}>
+          {modality.groupLabel} ({products.length})
+        </button>)}
+      </div>}
+      {items.length > 0 && (phone && groups.length > 1 ? <ul className="inv-list">{selectedModality.items.map((item) => <li key={item.key} className="inv-row"><InvestmentRow item={item} onOpen={saveListState} /></li>)}</ul> : <div className="inv-groups">{visibleGroups.map(({ modality, items: groupItems }) => <ProductGroup key={modality.key} modality={modality} items={groupItems} collapsed={collapsedGroups.has(modality.key)} onToggle={() => toggleGroup(modality.key)} onOpen={saveListState} />)}</div>)}
       <div className="inv-real__pagination">{[["investments", "investimentos"], ["reserved-balances", "caixinhas e porquinhos"]].map(([kind, label]) => <div key={kind}>
         {catalog[kind].moreError && <p className="investimentos__error" role="alert">Não foi possível carregar mais {label}.</p>}
         {catalog[kind].cursor && <Button as="button" type="button" variant="outline" size="sm" disabled={catalog[kind].loadingMore || catalog[kind].refreshing} onClick={() => catalog.loadMore(kind)}>{catalog[kind].loadingMore || catalog[kind].refreshing ? "Carregando…" : `Carregar mais ${label}`}</Button>}
       </div>)}</div>
     </section>
-    <section className="investimentos__section" aria-labelledby="investimentos-plan-title">
+    <section hidden={phone && view !== "Planejamento"} className="investimentos__section" aria-labelledby="investimentos-plan-title">
       <div className="investimentos__section-head"><h2 id="investimentos-plan-title" className="investimentos__group-title">Seu planejamento</h2></div>
       {planning.status === "loading" ? <Skeleton width="100%" height="12rem" /> : planning.status === "error" ? <div className="investimentos__failure" role="alert"><p>Não foi possível carregar a reserva e as metas.</p><Button as="button" type="button" variant="outline" size="sm" onClick={planning.retry}>Tentar novamente</Button></div>
         : <div className="investimentos__grid"><EmergencyReserveCard onOpen={saveListState} itemsLoading={loading && !items.length} entries={reserveEntries} summary={reserveSummary} />
           <GoalsCard planning={planning} items={items} entries={goalEntries} /></div>}
     </section>
-    <FinancingSimulator />
+    <FinancingSimulator hidden={phone && view !== "Simulador"} />
   </div>;
 }

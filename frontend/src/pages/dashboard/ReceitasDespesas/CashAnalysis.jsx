@@ -1,3 +1,5 @@
+import usePhoneLayout from "../../../hooks/usePhoneLayout.js";
+import usePageView from "../../../hooks/usePageView.js";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { Bar, BarChart, CartesianGrid, Cell, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
@@ -33,10 +35,14 @@ function metricTone(key, value) {
   return value < 0 ? CHART_COLORS.expense : CHART_COLORS.income;
 }
 
-export default function CashAnalysis({ scopeQuery, scopeKey, refreshKey }) {
+export default function CashAnalysis({ hidden = false, scopeQuery, scopeKey, refreshKey }) {
   const navigate = useNavigate();
-  const [granularity, setGranularity] = useState("month");
-  const [offset, setOffset] = useState(0);
+  const phone = usePhoneLayout();
+  const [desktopPeriod, setDesktopPeriod] = useState({ granularity: "month", offset: 0 });
+  const [savedPeriod, setSavedPeriod] = usePageView("cashAnalysis", desktopPeriod);
+  const { granularity, offset } = phone ? savedPeriod : desktopPeriod;
+  const selectPeriod = phone ? setSavedPeriod : setDesktopPeriod;
+  const monthState = phone ? { cashView: "Análise", cashAnalysis: savedPeriod } : undefined;
   const [result, setResult] = useState(null);
 
   const period = PERIODS[granularity];
@@ -87,6 +93,7 @@ export default function CashAnalysis({ scopeQuery, scopeKey, refreshKey }) {
         .filter((m) => m.date <= lastMonth)
     : [];
 
+  if (hidden) return null;
   return (
     <section className="cash-analysis" aria-labelledby="cash-analysis-title">
       <header className="cash-analysis__header">
@@ -95,15 +102,15 @@ export default function CashAnalysis({ scopeQuery, scopeKey, refreshKey }) {
           <div className="rd-granularity" role="group" aria-label="Período da análise">
             {GRANULARITIES.map((option) => (
               <button key={option.key} type="button" aria-pressed={granularity === option.key}
-                onClick={() => { setGranularity(option.key); setOffset(0); }}>
+                onClick={() => selectPeriod({ granularity: option.key, offset: 0 })}>
                 {option.label}
               </button>
             ))}
           </div>
           <RangePicker
             label={current.label}
-            onPrev={() => setOffset((prev) => prev + 1)}
-            onNext={() => setOffset((prev) => Math.max(0, prev - 1))}
+            onPrev={() => selectPeriod({ granularity, offset: offset + 1 })}
+            onNext={() => selectPeriod({ granularity, offset: Math.max(0, offset - 1) })}
             nextDisabled={offset === 0}
           />
         </div>
@@ -127,14 +134,14 @@ export default function CashAnalysis({ scopeQuery, scopeKey, refreshKey }) {
                   data={rows}
                   margin={{ top: 8, right: 8, left: 4, bottom: 0 }}
                   barGap={6}
-                  onClick={monthHref ? () => navigate(monthHref) : undefined}
+                  onClick={monthHref ? () => navigate(monthHref, { state: monthState }) : undefined}
                   style={monthHref ? { cursor: "pointer" } : undefined}
                 >
                   <CartesianGrid stroke={CHART_COLORS.grid} strokeDasharray="3 3" vertical={false} />
                   <XAxis dataKey="label" stroke={CHART_COLORS.axis} tick={{ fontSize: 12 }} tickLine={false} />
                   <YAxis stroke={CHART_COLORS.axis} tick={{ fontSize: 12 }} tickFormatter={compactCurrency} width={76} />
                   <ReferenceLine y={0} stroke={CHART_COLORS.cursor} />
-                  <Tooltip
+                  <Tooltip trigger={phone ? "click" : "hover"}
                     formatter={(value) => formatResult(value)}
                     contentStyle={TOOLTIP_STYLE}
                     labelStyle={{ color: CHART_COLORS.label }}
@@ -183,7 +190,7 @@ export default function CashAnalysis({ scopeQuery, scopeKey, refreshKey }) {
           </div>
 
           {monthHref && (
-            <Link to={monthHref} className="cash-analysis__more">
+            <Link state={monthState} to={monthHref} className="cash-analysis__more">
               Detalhes de {currentName} ›
             </Link>
           )}
@@ -201,7 +208,7 @@ export default function CashAnalysis({ scopeQuery, scopeKey, refreshKey }) {
                 const net = roundMoney(m.income - m.expense);
                 return (
                   <li key={m.month}>
-                    <Link to={`/dashboard/fluxo-de-caixa/mes/${monthParam(m.date)}`} className="cash-months__row">
+                    <Link state={monthState} to={`/dashboard/fluxo-de-caixa/mes/${monthParam(m.date)}`} className="cash-months__row">
                       <span className="cash-months__name">{formatMonthLong(m.date)}</span>
                       <span className="cash-months__num cash-months__num--income"><span className="cash-months__label">Receitas </span>{formatCurrency(m.income)}</span>
                       <span className="cash-months__num cash-months__num--expense"><span className="cash-months__label">Despesas </span>{formatCurrency(m.expense)}</span>

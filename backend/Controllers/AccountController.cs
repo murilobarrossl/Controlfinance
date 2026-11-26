@@ -21,7 +21,8 @@ public class AccountController(
     PolpDisconnectService disconnectService,
     SessionValidator sessionValidator,
     RateLimitService rateLimit,
-    IConfiguration config) : ApiControllerBase
+    IConfiguration config,
+    ILogger<AccountController>? logger = null) : ApiControllerBase
 {
     /// <summary>Prazos de retenção em vigor, pra tela de Privacidade e dados mostrar o valor real
     /// configurado (em vez de um texto fixo que pode não bater com a configuração). Público porque a
@@ -59,6 +60,7 @@ public class AccountController(
             {
                 user.Name,
                 user.Email,
+                emailConfirmadoEm = user.EmailVerifiedAt,
                 tipoDocumento = user.DocumentType,
                 criadoEm = user.CreatedAt,
                 lembretesDeVencimento = user.DueRemindersEnabled,
@@ -340,6 +342,8 @@ public class AccountController(
     /// (uma sessão esquecida aberta não deveria bastar pra apagar tudo).
     ///
     /// O que acontece, nesta ordem:
+    /// 0. bloqueia a conta (sem login, sessões derrubadas) e a marca como exclusão iniciada, retomada por
+    ///    InactiveAccountService se o processo parar antes do fim;
     /// 1. pede à Polp a revogação de cada consentimento do usuário, em qualquer status;
     /// 2. numa transação: enfileira a revogação de todo consentimento que a Polp não confirmou (fila
     ///    sem dado pessoal, só o id técnico, refeita de hora em hora até a Polp confirmar) e apaga
@@ -354,25 +358,37 @@ public class AccountController(
     {
         var ipAddress = HttpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
         var limiterKey = $"account-deletion:{UserId}";
-        if (rateLimit.IsBlocked(limiterKey, $"account-deletion:{ipAddress}"))
+        var attempt = await rateLimit.BeginAsync(db, limiterKey, ipAddress, "account-deletion", ct);
+        if (attempt.LockedFor is not null)
             return StatusCode(StatusCodes.Status429TooManyRequests, new { message = "Muitas tentativas. Tente novamente mais tarde." });
 
         var user = await db.Users.FirstOrDefaultAsync(u => u.Id == UserId, ct);
         if (user is null) return NotFound();
 
         if (!BCrypt.Net.BCrypt.Verify(dto.Password, user.PasswordHash))
-        {
-            rateLimit.RegisterFailure(limiterKey, $"account-deletion:{ipAddress}");
             return BadRequest(new { message = "Senha incorreta." });
-        }
+        await rateLimit.SucceededAsync(db, attempt, ct);
 
-        // Depois da senha conferida, a exclusão vai até o fim mesmo se o navegador fechar a conexão.
-        var providerPending = await new AccountDeletionService(db, disconnectService, sessionValidator).DeleteAsync(UserId);
+        // Depois da senha conferida, a exclusão vai até o fim mesmo se o navegador fechar a conexão. Uma falha
+        // depois do primeiro passo já deixou a conta bloqueada e marcada; InactiveAccountService conclui o resto.
+        int? providerPending;
+        try
+        {
+            providerPending = await new AccountDeletionService(db, disconnectService, sessionValidator).DeleteAsync(UserId);
+        }
+        catch (Exception ex)
+        {
+            var started = await db.Users.AsNoTracking().AnyAsync(u => u.Id == UserId
+                && u.InactivityNoticeStage == InactiveAccountService.DeletionStartedStage, CancellationToken.None);
+            if (!started) throw;
+            logger?.LogError("Exclusão de conta interrompida ({ErrorType}); será retomada automaticamente.", ex.GetType().Name);
+            providerPending = null;
+        }
         SessionCookie.Delete(HttpContext, config);
 
         return Ok(new
         {
-            accountDeleted = true,
+            accountDeleted = providerPending is not null,
             providerDeletion = providerPending == 0 ? "requested" : "pending",
         });
     }

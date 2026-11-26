@@ -1,3 +1,4 @@
+import usePhoneLayout from "../../../hooks/usePhoneLayout.js";
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import { getUpcomingRecurring } from "../../../api/recurringExpenses.js";
@@ -17,7 +18,7 @@ import "./DashboardSummaries.css";
 
 const recent = (bankAccountId, options) => getRecentTransactions({ bankAccountId, limit: 5 }, options);
 
-function Summary({ title, link, action, load, scope, refresh, children }) {
+function Summary({ title, link, action, load, scope, refresh, hidden, className, children }) {
   const [result, setResult] = useState(null);
   const key = JSON.stringify([scope, refresh]);
   useEffect(() => {
@@ -30,16 +31,17 @@ function Summary({ title, link, action, load, scope, refresh, children }) {
     });
     return () => controller.abort();
   }, [key, scope, load]);
-  return <DashboardPanel title={title} action={link && <Link className="dh-mini__link" to={link}>{action}</Link>}>
-    {result?.key !== key ? <Skeleton width="100%" height="7rem" />
-      : result.error ? <p className="dashboard-home__error" role="alert">{result.error}</p> : children(result.data)}
-  </DashboardPanel>;
+  const content = result?.key !== key ? <Skeleton width="100%" height="7rem" />
+    : result.error ? <p className="dashboard-home__error" role="alert">{result.error}</p> : children(result.data);
+  const actionLink = link && <Link className="dh-mini__link" to={link}>{action}</Link>;
+  return <DashboardPanel className={className} hidden={hidden} title={title} action={actionLink}>{content}</DashboardPanel>;
 }
 
-export default function DashboardSummaries({ personal }) {
+export default function DashboardSummaries({ personal, hidden }) {
+  const phone = usePhoneLayout();
   const { scopeQuery, effectiveConnectionId, dataRefreshKey } = useAccount();
-  return <>
-    <div className={personal ? "dashboard-home__grid" : undefined}>
+  const related = (
+    <div hidden={hidden} className={personal ? "dashboard-home__grid" : undefined}>
       <Summary title="Despesas recorrentes" link="/dashboard/despesas-recorrentes" action="Ver todas"
         load={getUpcomingRecurring} scope={scopeQuery.bankAccountId} refresh={dataRefreshKey}>
         {(items) => !items.length ? <p className="dashboard-home__hint">Nenhuma próxima cobrança estimada.</p> :
@@ -54,7 +56,10 @@ export default function DashboardSummaries({ personal }) {
         {(data) => <InvestmentSummary data={data} />}
       </Summary>}
     </div>
-    <Summary title="Relatórios"
+  );
+  const recentTransactions = (
+    <Summary className="dashboard-home__recent" hidden={hidden} title={phone ? "Movimentações recentes" : "Relatórios"}
+      link={phone ? "/dashboard/relatorios" : undefined} action="Ver relatórios"
       load={recent} scope={scopeQuery.bankAccountId} refresh={dataRefreshKey}>
       {(items) => !items.length ? <p className="dashboard-home__hint">Nenhum lançamento nesta seleção.</p> :
         <ul className="dh-mini__list">{items.map((t) => <li key={t.id}>
@@ -65,5 +70,6 @@ export default function DashboardSummaries({ personal }) {
           </Link>
         </li>)}</ul>}
     </Summary>
-  </>;
+  );
+  return phone ? <>{recentTransactions}{related}</> : <>{related}{recentTransactions}</>;
 }

@@ -1,3 +1,5 @@
+import usePhoneLayout from "../../../hooks/usePhoneLayout.js";
+import { ViewSelector } from "../../../components/ui/MobileViews/MobileViews.jsx";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
 import { getCategories } from "../../../api/categories.js";
@@ -84,6 +86,8 @@ export default function Categorias() {
     accountsStatus === "error"
       ? "Não foi possível carregar as contas."
       : (result?.key === requestKey && result.error) || (aggregateResult?.key === aggregateKey && aggregateResult.error) || "";
+  const phone = usePhoneLayout();
+  const [view, setView] = useState("Lista");
   const [selectedCategory, setSelectedCategory] = useState(null);
   const [categorySort, setCategorySort] = useState("value-desc");
   const [categoryPage, setCategoryPage] = useState(1);
@@ -323,7 +327,7 @@ export default function Categorias() {
       </div>
     );
   }
-  if (accountsStatus === "ready" && !scopeKey) return <NoBankAccount />;
+  if (accountsStatus === "ready" && !scopeKey) return <NoBankAccount title="Categorias" subject="categories" />;
 
   const pageStart = (categoryPageSafe - 1) * CATEGORY_PAGE_SIZE + 1;
   const pageEnd = pageStart + pagedBreakdown.length - 1;
@@ -333,8 +337,9 @@ export default function Categorias() {
     <div className="categorias">
       {heading}
 
+      {phone && <ViewSelector label="Consultar despesas por categoria" options={["Lista", "Distribuição"]} value={view} onChange={setView} />}
       <div className="categorias__grid">
-        <CategorySection title="Despesas por categoria" className="categorias__card">
+        {(!phone || view === "Distribuição") && <CategorySection title="Despesas por categoria" className="categorias__card">
           {loading ? (
             <div className="categorias__donut-loading">
               <Skeleton width="15rem" height="15rem" style={{ borderRadius: "50%" }} />
@@ -350,7 +355,7 @@ export default function Categorias() {
                 aria-label={`Gráfico das despesas por categoria ${periodPhrase}. Os valores de cada categoria estão na lista Categorias.`}
               >
                 <CategoryDonutChart
-                  height={272}
+                  height={phone ? 174 : 272}
                   formatValue={formatCurrency}
                   data={breakdown}
                   onSliceClick={toggleCategory}
@@ -377,9 +382,9 @@ export default function Categorias() {
               )}
             </div>
           )}
-        </CategorySection>
+        </CategorySection>}
 
-        <CategorySection
+        {(!phone || view === "Lista") && <CategorySection
           title="Categorias"
           className="categorias__card"
           action={
@@ -421,6 +426,14 @@ export default function Categorias() {
                   <span className="categorias__page-count">
                     {pageStart}–{pageEnd} de {sortedBreakdown.length}
                   </span>
+                  {phone ? (
+                    <label className="categorias__page-select">
+                      Página
+                      <select value={categoryPageSafe} onChange={(event) => setCategoryPage(Number(event.target.value))}>
+                        {Array.from({ length: categoryTotalPages }, (_, i) => <option key={i} value={i + 1}>{i + 1} de {categoryTotalPages}</option>)}
+                      </select>
+                    </label>
+                  ) : (
                   <div className="categorias__pages">
                     {Array.from({ length: categoryTotalPages }, (_, i) => i + 1).map((pageNumber) => (
                       <button
@@ -437,11 +450,12 @@ export default function Categorias() {
                       </button>
                     ))}
                   </div>
+                  )}
                 </nav>
               )}
             </>
           )}
-        </CategorySection>
+        </CategorySection>}
       </div>
 
       {!loading && selectedCategory && (
