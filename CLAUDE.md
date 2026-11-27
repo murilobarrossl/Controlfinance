@@ -84,6 +84,9 @@ There is no test runner configured (no Jest/Vitest).
 ### Backend request pipeline (`backend/Program.cs`)
 
 Auth is **cookie-based**, not bearer-token-in-JS, despite still using JWTs internally:
+- E-mail confirmation does not exist (owner decision of 2026-11-27, revoking the 2026-11-24 requirement before the first
+  bank connection): registration opens the session immediately and the frontend goes to `/dashboard`; login, bank
+  connection and every feature work with an unconfirmed e-mail; registration sends no e-mail.
 - On login/register, `AuthController` issues the JWT inside an `httpOnly` `access_token` cookie
   (`SessionCookie`; `Path=/api`, `Secure` outside Development, `SameSite` from
   `Auth:CookieSameSite`, default `Lax`). JS never reads this cookie, and the JWT is never in a
@@ -217,9 +220,7 @@ pending consent every 10 s (a minimum interval, not a schedule). `GET integratio
 separates `waiting_user_input` / `syncing` / `sync_failed` / `active`; the frontend leaves the connection screen on
 authorization, not on backfill. There is no periodic job for pending authorizations: if the webhook is lost and the user
 never comes back, the consent stays AWAITING locally (Polp itself expires it after 1 h).
-Connect (approved by the owner on 2026-11-24): requires `User.EmailVerifiedAt` (`EmailVerification`: signed link valid
-24 h, bound to the current e-mail, no token table; resend 1/min and 5/day per user; `Auth:RequireEmailVerification=false`
-only in Development); at most 2 AWAITING consents updated in the last hour per user; 10 connects/h per user, persistent;
+Connect (approved by the owner on 2026-11-24): at most 2 AWAITING consents updated in the last hour per user; 10 connects/h per user, persistent;
 one connect in flight per user (`connect-lock` lease). A 409 for the same bank returns `integrationId` and the frontend
 resumes that consent instead of creating another.
 Interactive consent checks (approved by the owner on 2026-11-24): `internal.consent-status` rows in `PolpWebhookEvents`
@@ -268,8 +269,6 @@ gates only interactive checks and resume, never webhooks, sync, revocation or de
 Privacy Policy 2026-11-24 describes the IP code for connection, check, resume and balance, kept while the operation waits
 or runs and removed when it ends or expires, without promising an exact deadline (LIA in
 `docs/lgpd-legitimo-interesse.md`, 1.1).
-Registration sends one e-mail: welcome with the verification link (`EmailVerification.SendAsync(welcome: true)`), counted
-in the resend limits.
 
 Transactions are never created or freely edited by the user: `TransactionsController` has no POST and
 no `PUT {id}` (guarded by a test). Users only personalize `Name`/`CategoryId` (`PUT {id}/details`, which

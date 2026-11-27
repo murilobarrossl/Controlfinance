@@ -34,7 +34,6 @@ const SupplierDetail = lazy(() => import("./pages/dashboard/empresa/SupplierDeta
 const Privacidade = lazy(() => import("./pages/dashboard/Privacidade/Privacidade.jsx"));
 const TermosDeUso = lazy(() => import("./pages/legal/TermosDeUso.jsx"));
 const PoliticaDePrivacidade = lazy(() => import("./pages/legal/PoliticaDePrivacidade.jsx"));
-const VerificarEmail = lazy(() => import("./pages/verificar-email/VerificarEmail.jsx"));
 
 function PolpConnectionWatcher() {
   usePolpConnectionWatcher();
@@ -73,7 +72,6 @@ function AppRoutes() {
           />
           <Route path="/termos-de-uso" element={<TermosDeUso />} />
           <Route path="/politica-de-privacidade" element={<PoliticaDePrivacidade />} />
-          <Route path="/verificar-email" element={<VerificarEmail />} />
           <Route
             path="/dashboard"
             element={

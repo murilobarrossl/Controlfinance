@@ -1957,9 +1957,6 @@ namespace ControlFinance.API.Migrations
                         .HasMaxLength(150)
                         .HasColumnType("character varying(150)");
 
-                    b.Property<DateTime?>("EmailVerifiedAt")
-                        .HasColumnType("timestamp with time zone");
-
                     b.Property<DateTime?>("InactivityDeletionAt")
                         .HasColumnType("timestamp with time zone");
 

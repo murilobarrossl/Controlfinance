@@ -37,9 +37,6 @@ public static class ConfigSecrets
         RequireStrong(config, "JwtSettings:SecretKey", errors);
         RequireStrong(config, "Encryption:Key", errors);
 
-        if (!isDevelopment && !EmailVerification.IsRequired(config))
-            errors.Add("Auth:RequireEmailVerification=false só é aceito em Development");
-
         // O IP do cliente decide limites de login/cadastro e a vez de cada origem na fila da Polp. Sem uma escolha
         // explícita, atrás de um proxy todos os usuários pareceriam um só IP (um bloqueio de login travaria todos);
         // NoProxy=true declara que a aplicação recebe as conexões diretamente, sem proxy na frente.

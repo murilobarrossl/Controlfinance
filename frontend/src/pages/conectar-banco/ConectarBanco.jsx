@@ -7,7 +7,6 @@ import BankLogo from "../../components/ui/BankLogo/BankLogo.jsx";
 import { ShieldIcon, SyncIcon } from "../../components/ui/icons/FeatureIcons.jsx";
 import { EyeSlashIcon } from "../../components/ui/icons/EyeIcons.jsx";
 import { getConnectors, createIntegration, requestIntegrationStatusCheck, resumeIntegrationAuthorization } from "../../api/polp.js";
-import { getCurrentUser, sendEmailVerification } from "../../api/auth.js";
 import { filterConnectorsByName, groupConnectorsByType } from "../../utils/bankSorting.js";
 import { applyMask, getCpfCnpjMask, CNPJ_MASK, CPF_MASK } from "../../utils/masks.js";
 import { BANK_CONNECTION_NOTICE_VERSION } from "../../legal/versions.js";
@@ -54,7 +53,6 @@ export default function ConnectBankPage() {
   const [selectedConnectorId, setSelectedConnectorId] = useState(null);
   const [connectingStage, setConnectingStage] = useState(null); // "creating" | "waiting"
   const [error, setError] = useState("");
-  const [emailGate, setEmailGate] = useState(null);
   const [verification, setVerification] = useState(null);
   const [checkingAgain, setCheckingAgain] = useState(false);
   const [temporaryNotice, setTemporaryNotice] = useState("");
@@ -120,30 +118,9 @@ export default function ConnectBankPage() {
     }
   }
 
-  async function handleSendVerification() {
-    setError("");
-    setEmailGate("sending");
-    try {
-      const result = await sendEmailVerification();
-      setEmailGate(result?.emailVerified ? null : "sent");
-    } catch (err) {
-      setEmailGate("required");
-      setError(err.message || "Não foi possível enviar o e-mail agora. Tente novamente mais tarde.");
-    }
-  }
-
   async function handleStart(e) {
     e.preventDefault();
     setError("");
-    if (user?.emailVerified === false) {
-      const fresh = await getCurrentUser().catch(() => null);
-      if (fresh?.user) auth?.updateUser(fresh.user);
-      if (fresh?.user?.emailVerified !== true) {
-        setEmailGate((current) => current ?? "required");
-        return;
-      }
-      setEmailGate(null);
-    }
     const digits = document.replace(/\D/g, "");
     if (holderType && digits.length !== HOLDER_DOCUMENT_LENGTH[holderType]) {
       setError(holderType === HOLDER_CNPJ ? "Informe o CNPJ da empresa, o mesmo do cadastro." : "Informe o seu CPF, o mesmo do cadastro.");
@@ -238,7 +215,6 @@ export default function ConnectBankPage() {
         }
       } else {
         authWindow.close();
-        if (err.status === 403 && err.data?.code === "email_not_verified") setEmailGate("required");
         showFailure(err, "Não foi possível conectar ao banco. Tente novamente.");
       }
     } finally {
@@ -364,27 +340,6 @@ export default function ConnectBankPage() {
         {temporaryNotice && <p className="connect-bank__notice" role="status">{temporaryNotice}</p>}
 
         {error && <p className="connect-bank__error" role="alert">{error}</p>}
-
-        {emailGate && (
-          <div className="connect-bank__notice" role="status">
-            <p className="connect-bank__notice-text">
-              {emailGate === "sent" ? "Enviamos o link de confirmação para o seu e-mail." : "Confirme seu e-mail para conectar um banco."}
-            </p>
-            {emailGate !== "sent" && (
-              <Button
-                as="button"
-                type="button"
-                variant="primary"
-                size="md"
-                className="connect-bank__button"
-                disabled={emailGate === "sending"}
-                onClick={handleSendVerification}
-              >
-                {emailGate === "sending" ? "Enviando..." : "Enviar link de confirmação"}
-              </Button>
-            )}
-          </div>
-        )}
 
         {step === "intro" && (
           <form className="connect-bank__consent" onSubmit={handleStart}>

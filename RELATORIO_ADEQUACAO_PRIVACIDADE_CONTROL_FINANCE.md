@@ -165,7 +165,6 @@ CADASTRO
 Navegador ──(nome, e-mail, senha, CPF/CNPJ, versões aceitas)──► API
   API: bcrypt(senha); HMAC(CPF) + tipo; descarta o número do CPF; grava ConsentRecord
   Banco de dados: Users(nome, e-mail, hash da senha, DocumentHash, DocumentType, preferências)
-  Resend (EUA) ◄── só o e-mail + texto genérico de boas-vindas
   Navegador ◄── cookie httpOnly (JWT) + csrfToken (memória) + {id, nome, e-mail, tipoDoc}
 
 CONEXÃO BANCÁRIA (opcional)
@@ -488,7 +487,7 @@ Nenhuma exclusão foi feita em infraestrutura externa. As ações estão na list
 
 | Destino | Dados enviados hoje | Redução possível | Situação |
 |---|---|---|---|
-| Resend (EUA) | Endereço de e-mail; texto genérico; data do vencimento mais próximo e quantidade de contas no lembrete | E-mail de boas-vindas é dispensável (decisão de produto); o lembrete poderia omitir a data | Mínimo técnico atingido para os avisos que existem. Mecanismo do art. 33 inexistente (I.9) |
+| Resend (EUA) | Endereço de e-mail; texto genérico; data do vencimento mais próximo e quantidade de contas no lembrete | O lembrete poderia omitir a data | Mínimo técnico atingido para os avisos que existem. Mecanismo do art. 33 inexistente (I.9) |
 | Polp (Brasil) → subprocessadores | CPF/CNPJ na criação da conexão; recebe os dados bancários | Nenhuma do nosso lado: a Polp exige o documento | A lista pública da Polp inclui OpenAI (EUA) para categorizar transações. **Se isso se aplica ao Control Finance e se pode ser desligado não está documentado** (E.2) |
 | Hospedagem | Tudo | — | Região não confirmada |
 | Servidor dos logos dos bancos (URL vinda da Polp) | IP e user-agent do navegador do usuário ao carregar a imagem | **Implementado:** `referrerPolicy="no-referrer"` (a página de origem não é enviada). Hospedar os logos localmente eliminaria o envio, mas depende da licença dos logos (I.7) | Host e país não confirmados |
@@ -607,7 +606,6 @@ Nenhuma foi executada:
 
 Mantém as de E.4, mais:
 - valor de `DataRetention:SyncedHistoryMonths` (recomendação técnica: 24);
-- manter ou não o e-mail de boas-vindas;
 - ligar `AccessLog:Mode` quando a PJ existir e operar (I.3);
 - indicar encarregado;
 - nomear os responsáveis do procedimento de incidentes (Parte K).

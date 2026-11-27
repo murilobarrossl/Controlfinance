@@ -168,7 +168,7 @@ export default function RegisterPage() {
       });
 
       startSession(data);
-      navigate("/conectar-banco");
+      navigate("/dashboard");
     } catch (err) {
       setTermsOpen(false);
       const message = err.message || "Não foi possível criar a conta. Tente novamente.";

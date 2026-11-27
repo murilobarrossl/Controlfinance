@@ -52,7 +52,7 @@ public class AuthService : IAuthService
         var normalizedEmail = dto.Email.Trim().ToLower();
 
         // Mesmo limiter do login, com chaves próprias: evita criação em massa de contas
-        // (ou abuso do envio de e-mail de boas-vindas) sem travar tentativas de login legítimas.
+        // sem travar tentativas de login legítimas.
         // Mensagem genérica de propósito, igual ao login: não avisa que o limite foi batido.
         var registerIdentifier = $"register:{normalizedEmail}";
         var attempt = await _rateLimit.BeginAsync(_db, registerIdentifier, ipAddress, "register");
@@ -172,7 +172,6 @@ public class AuthService : IAuthService
         Name = user.Name,
         Email = user.Email,
         DocumentType = user.DocumentType,
-        EmailVerified = user.EmailVerifiedAt is not null,
         DueRemindersEnabled = user.DueRemindersEnabled,
         MonthlySummaryEnabled = user.MonthlySummaryEnabled,
     };

@@ -60,7 +60,6 @@ public class AccountController(
             {
                 user.Name,
                 user.Email,
-                emailConfirmadoEm = user.EmailVerifiedAt,
                 tipoDocumento = user.DocumentType,
                 criadoEm = user.CreatedAt,
                 lembretesDeVencimento = user.DueRemindersEnabled,

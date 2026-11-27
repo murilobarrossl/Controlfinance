@@ -55,7 +55,6 @@ public class AuthController : ApiControllerBase
 
         await _accessLog.RecordAsync(data!.User.Id, "register", ipAddress);
         var session = await StartSessionAsync(data!);
-        await TrySendWelcomeAsync(data!.User);
         return StatusCode(StatusCodes.Status201Created, session);
     }
 
@@ -110,62 +109,6 @@ public class AuthController : ApiControllerBase
         });
     }
 
-    [Authorize]
-    [HttpPost("email-verification")]
-    public async Task<IActionResult> SendEmailVerification(CancellationToken ct)
-    {
-        var user = await _db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == UserId, ct);
-        if (user is null) return NotFound();
-
-        EmailVerificationSend result;
-        TimeSpan? retryAfter;
-        try
-        {
-            (result, retryAfter) = await EmailVerification.SendAsync(_db, HttpContext.RequestServices, _config, user, DateTime.UtcNow, ct);
-        }
-        catch (HttpRequestException)
-        {
-            return StatusCode(StatusCodes.Status502BadGateway, new { message = "Não foi possível enviar o e-mail agora. Tente novamente mais tarde." });
-        }
-
-        switch (result)
-        {
-            case EmailVerificationSend.AlreadyVerified:
-                return Ok(new { emailVerified = true, sent = false });
-            case EmailVerificationSend.Sent:
-                return Ok(new { emailVerified = false, sent = true });
-            case EmailVerificationSend.TooSoon:
-                var seconds = Math.Max(1, (int)Math.Ceiling(retryAfter!.Value.TotalSeconds));
-                Response.Headers.RetryAfter = seconds.ToString(System.Globalization.CultureInfo.InvariantCulture);
-                return StatusCode(StatusCodes.Status429TooManyRequests, new
-                {
-                    message = "Um e-mail de confirmação foi enviado há pouco. Tente novamente mais tarde.",
-                    retryAfterSeconds = seconds
-                });
-            default:
-                return StatusCode(StatusCodes.Status503ServiceUnavailable, new { message = "O envio de e-mail está indisponível no momento." });
-        }
-    }
-
-    [AllowAnonymous]
-    [HttpPost("email-verification/confirm")]
-    public async Task<IActionResult> ConfirmEmailVerification([FromBody] EmailVerificationConfirmDto dto, CancellationToken ct)
-    {
-        const string invalid = "Link de confirmação inválido ou expirado.";
-        if (!EmailVerification.TryReadToken(dto.Token, out var userId, out var expiresAt, out var payload, out var mac)
-            || expiresAt < DateTime.UtcNow)
-            return BadRequest(new { message = invalid });
-
-        var user = await _db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == userId && u.IsActive, ct);
-        if (user is null || !EmailVerification.MacMatches(_config, payload, mac, user.Email))
-            return BadRequest(new { message = invalid });
-
-        if (user.EmailVerifiedAt is null)
-            await _db.Users.Where(u => u.Id == userId && u.EmailVerifiedAt == null && u.Email == user.Email)
-                .ExecuteUpdateAsync(u => u.SetProperty(x => x.EmailVerifiedAt, DateTime.UtcNow), ct);
-        return Ok(new { emailVerified = true });
-    }
-
     /// <summary>
     /// Encerra a sessão atual: revoga o token (por JTI) e apaga o cookie. Revogar é o que torna o
     /// logout real, já que o JWT continuaria válido até expirar.
@@ -216,21 +159,6 @@ public class AuthController : ApiControllerBase
             User = info,
             CsrfToken = result.Token.CsrfToken,
         };
-    }
-
-    // Um único e-mail no cadastro (boas-vindas com o link de confirmação), que nunca impede o cadastro: o
-    // usuário pede outro envio na tela de conexão bancária. Só o id vai pro log, nunca o e-mail.
-    private async Task TrySendWelcomeAsync(Models.User user)
-    {
-        try
-        {
-            await EmailVerification.SendAsync(_db, HttpContext.RequestServices, _config, user, DateTime.UtcNow, HttpContext.RequestAborted, welcome: true);
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            HttpContext.RequestServices.GetService<ILogger<AuthController>>()?
-                .LogWarning("Falha ao enviar o e-mail de boas-vindas para o usuário {UserId} ({ErrorType})", user.Id, ex.GetType().Name);
-        }
     }
 
     private async Task RequestPendingConsentChecksAsync(Guid userId)

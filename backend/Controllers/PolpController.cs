@@ -100,8 +100,6 @@ public class PolpController(
 
         var user = await db.Users.FirstOrDefaultAsync(u => u.Id == UserId, ct);
         if (user is null) return Unauthorized();
-        if (EmailVerification.IsRequired(HttpContext?.RequestServices.GetService<IConfiguration>()) && user.EmailVerifiedAt is null)
-            return Counted("email_not_verified", StatusCode(StatusCodes.Status403Forbidden, new { code = "email_not_verified", message = "Confirme seu e-mail antes de conectar um banco." }));
 
         // O CPF/CNPJ não fica mais guardado em forma recuperável: a Polp precisa dele pra criar o
         // consentimento, então o usuário digita na hora, ele vai direto pra Polp e é descartado.

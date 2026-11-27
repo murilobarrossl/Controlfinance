@@ -29,8 +29,3 @@ export const logout = async () => apiFetch("/auth/logout", { method: "POST" });
 
 // Encerra todas as sessões abertas, em qualquer aparelho.
 export const logoutAllSessions = async () => apiFetch("/auth/logout-all", { method: "POST" });
-
-export const sendEmailVerification = async () => apiFetch("/auth/email-verification", { method: "POST" });
-
-export const confirmEmailVerification = async (token) =>
-  apiFetch("/auth/email-verification/confirm", { method: "POST", body: JSON.stringify({ token }) });
