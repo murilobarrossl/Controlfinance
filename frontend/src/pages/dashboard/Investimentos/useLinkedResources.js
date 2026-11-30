@@ -35,7 +35,7 @@ export default function useLinkedResources(planning, items, connections, refresh
         } catch {
           if (controller.signal.aborted) return;
           setFetched((prev) => ({ ...prev, ...Object.fromEntries(batch.map((key) => [key,
-            { refreshKey, data: null, failed: true }])) }));
+            prev[key]?.data ? { ...prev[key], refreshKey, refreshError: true } : { refreshKey, data: null, failed: true }])) }));
         }
       }
     }
@@ -47,7 +47,9 @@ export default function useLinkedResources(planning, items, connections, refresh
     const item = loaded.get(ref.key);
     if (item) return { ...ref, status: "ready", item };
     const entry = fetched[ref.key];
-    if (!entry || entry.refreshKey !== refreshKey) return { ...ref, status: "loading" };
+    // Uma recarga mantém o item já lido até a resposta nova chegar, mas nunca um item de conexão que saiu.
+    const gone = entry?.data?.integrationId && !connections.some((c) => c.id === entry.data.integrationId);
+    if (!entry || gone || (entry.refreshKey !== refreshKey && !entry.data)) return { ...ref, status: "loading" };
     if (entry.data) return { ...ref, status: "ready", item: normalizeInvestment(entry.data, ref.reserved, connections) };
     return { ...ref, status: entry.failed ? "error" : "missing" };
   }), [loaded, fetched, refreshKey, connections]);

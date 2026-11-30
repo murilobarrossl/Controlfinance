@@ -71,6 +71,34 @@ mas nunca a recusa. Transparência na Política (seções 2 e 3, versão 2026-11
 
 ---
 
+## 1.2 Limite da consulta de CEP
+
+**Desativado em 30/11/2026:** a consulta de CEP não tem rota ativa, então este tratamento não ocorre. A avaliação fica registrada para quando a consulta voltar.
+
+| Campo | Conteúdo |
+|---|---|
+| Operação | Limitar a 30 por 10 min a consulta de CEP do cadastro e de Privacidade e dados (`PostalCodeRateLimit`, aprovado pelo proprietário em 27/11/2026) |
+| Dados | HMAC (chave de busca do servidor) do id do usuário logado ou, sem sessão, da origem de rede (`NetworkSource`: IPv4 por endereço, IPv6 por /64), com a contagem da janela de 10 min (tabela `PolpApiCooldowns`) |
+| Titulares | Quem preenche um endereço no cadastro ou nas configurações |
+| Finalidade | Impedir que a rota anônima de consulta seja usada para repassar volume abusivo ao ViaCEP e sobrecarregar o serviço |
+| Hipótese | Legítimo interesse do controlador (art. 7º, IX; art. 10, II: proteção do serviço e dos titulares) |
+
+**Fase 1, finalidade.** A rota precisa ser anônima (o cadastro consulta antes de a conta existir) e repassa cada CEP a um
+serviço externo gratuito; sem limite, qualquer um poderia usá-la em massa. Interesse concreto, atual e lícito.
+
+**Fase 2, necessidade.** Sem sessão, a origem de rede é o único sinal disponível; com sessão, o usuário basta e o IP não
+entra. Gravar a contagem é necessário para o limite valer entre instâncias (em memória, cada servidor dava uma nova cota).
+Minimização: só o código, irreversível sem a chave e sem o CEP consultado; o registro deixa de valer ao fim da janela e é
+apagado em minutos com tráfego de consulta ou na limpeza diária.
+
+**Fase 3, balanceamento e salvaguardas.** Impacto baixo: ao passar do limite, a consulta automática para por até 10 min e o
+endereço continua podendo ser preenchido à mão; o cadastro nunca é bloqueado. Redes compartilhadas (NAT, CGNAT) dividem a
+cota no cadastro, o que só afeta o preenchimento automático. Transparência na Política (seções 2 e 3, versão 2026-11-27).
+
+**Conclusão preliminar:** o balanceamento é favorável. Não há risco que indique a necessidade de RIPD.
+
+---
+
 ## 2. Dados de terceiros que aparecem nas transações importadas
 
 | Campo | Conteúdo |

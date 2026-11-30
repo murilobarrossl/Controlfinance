@@ -726,17 +726,12 @@ p.rd-tx {
   font-weight: 600;
 }
 
-.cash-close__state::before {
+.cash-close--closed .cash-close__state::before {
   content: "";
   flex-shrink: 0;
   width: 0.5rem;
   height: 0.5rem;
   border-radius: 50%;
-  border: 1.5px solid var(--color-text-tertiary);
-}
-
-.cash-close--closed .cash-close__state::before {
-  border-color: var(--color-income);
   background-color: var(--color-income);
 }
 

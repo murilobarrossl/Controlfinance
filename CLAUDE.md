@@ -20,9 +20,26 @@ implement only within the limits the owner authorized.**
 - Rules written in this file or in the code by earlier agents are not presumed approved by the owner. Rules the owner
   explicitly approved are marked as such when recorded here.
 
+## Reliability and automatic recovery (approved by the owner on 2026-11-29)
+
+Permanent rule for the whole system, CPF and CNPJ. Control Finance must work reliably without making the user recover
+internal failures of the app.
+
+- Transient failures are handled automatically by the system, without the user reloading the page, logging out,
+  reconnecting the bank or pressing a button. No "Tentar novamente" buttons as the recovery mechanism for internal
+  failures.
+- During refreshes and recoveries keep the last valid data, as long as it belongs to the current selection (bank,
+  period, filter, page). Never show outdated data as current, nor missing data as absence of financial movements.
+- No false promises of recovery and no messages that put the blame or the fix for internal failures on the user. Ask
+  for user action only when it is really indispensable (e.g. a bank authorization).
+- Prioritize prevention, stability, automatic recovery and continuity. Recovery must respect safety limits: no
+  excessive requests, loops or overload of our API or of Polp.
+- This is not about hiding failures but about preventing them and recovering automatically. It is not an
+  authorization to change intervals, retries or business rules: those still need the owner's approval.
+
 ## Project overview
 
-Control Finance is a personal finance web app: an ASP.NET Core 8 API backend (`backend/`) and a
+Control Finance is a personal finance web app: an ASP.NET Core 10 API backend (`backend/`) and a
 React + Vite frontend (`frontend/`). Users track bank accounts, transactions and credit cards, synced
 automatically via the Polp open-finance integration.
 
@@ -31,7 +48,7 @@ ignore it.
 
 ## Commands
 
-### Backend (`backend/`, ASP.NET Core 8 / EF Core / PostgreSQL)
+### Backend (`backend/`, ASP.NET Core 10 / EF Core 10 / PostgreSQL)
 
 ```bash
 dotnet restore                        # install packages
@@ -42,6 +59,12 @@ dotnet ef database update             # apply migrations manually
 ```
 
 Swagger UI is served at `/swagger` in Development.
+
+Migrated from .NET 8 to .NET 10 LTS on 2026-11-30 (P7). Startup `MigrateAsync` keeps the EF Core 10 default (owner
+decision, 2026-11-30): it throws on `PendingModelChangesWarning`, so the API does not start while the model differs from
+the snapshot; never suppress it, and add a migration only for a proven divergence (`BankBalanceObservationTests` checks
+`HasPendingModelChanges`). `StartupDatabaseConnection` sets `GSS Encryption Mode=Disable` unless the connection string
+sets it (Npgsql 10 tries GSSAPI first; Npgsql 8 and Supabase don't use it). `dotnet-ef` must be 10.x.
 
 Tests live in `backend.Tests/` (xUnit, EF Core SQLite in-memory, references the API project):
 
@@ -121,11 +144,26 @@ Auth is **cookie-based**, not bearer-token-in-JS, despite still using JWTs inter
   `User.Document` is a legacy column being emptied by `PrivacyBackfill`; Polp gets the document
   typed by the user at connection time, in memory only (for a CNPJ connection also the operator CPF, which Polp requires; same rule).
 - Because `Transaction.Name` is encrypted, report search and sort-by-name run in memory
-  (`TransactionsController.GetReport`), capped like sort-by-amount.
+  (`TransactionsController.GetReport`). Sort by name/amount streams the whole filtered history (no row cap, so totals,
+  order and pages stay exact) reading only the sort/total columns, keeps just the first `offset + pageSize` rows in the
+  same order (`ReportScanOrder`, ties by `Id`) and loads full rows only for the page, in one RepeatableRead snapshot;
+  frequency and concurrency are bounded by the `Heavy` rate-limit band.
 - Data minimization rules (see `RELATORIO_ADEQUACAO_PRIVACIDADE_CONTROL_FINANCE.md`): no Polp
   response bodies in logs or exception messages (only exception: a 422 from Polp is logged as a
   `PolpValidationSummary` with error code, field names and messages with every digit masked), no names/amounts in e-mails (Resend is a US
-  provider), only last 4 digits of account numbers, no phone number, auth URL not persisted.
+  provider), only last 4 digits of account numbers, auth URL not persisted. Phone and address are not collected
+  (see "Address and phone collection postponed" below).
+- Address and phone collection postponed (owner decision, 2026-11-30): registration has 3 steps (CPF/CNPJ, Seus dados,
+  Senha) and settings show only name/e-mail; `RegisterRequestDto` has no address/phone, there are no routes to read or
+  write them and no CEP lookup route, so ViaCEP is never called. E-mail is the only communication channel; no SMS. Kept
+  for reuse, inactive: encrypted columns (`Address*Encrypted`, `PhoneEncrypted`), `UserAddress`, `UserPhone`,
+  `PostalCodeLookupService`, `PostalCodeRateLimit` (registered in DI, unused) and the frontend `AddressFields`,
+  `usePostalCodeLookup`, `utils/address.js`, `utils/phone.js`, `api/address.js`. Previously stored values (0 in the dev
+  database on 2026-11-30) stay encrypted, unused, in the export and deleted with the account until the owner decides.
+  Re-enabling either needs an approved operational purpose, Policy update and owner approval.
+- Cookies/browser storage: only the session cookie and functional local/session storage (inventory in the privacy
+  report, section R), so there is no cookie banner (owner instruction, 2026-11-27). Adding analytics, ads or any optional
+  tracking requires a real prior-consent mechanism first plus Policy and Privacidade e dados updates.
 - `PrivacyBackfill` runs on every startup (idempotent, batched) to convert pre-existing rows.
 - Key ring (`EncryptionService`): optional versioned data keys (`Encryption:Keys:{id}` +
   `ActiveKeyId`, ciphertext prefix `cfk:{id}:`) and **independent** lookup-hash keys
@@ -160,10 +198,13 @@ accepts that same document (hash check) and refuses an institution whose Polp `t
 account switcher menu) marks the company's default account: one per user (partial unique index + user-row lock),
 only a non-card account of an `AUTHORISED` connection; the user-row lock is `FOR NO KEY UPDATE` so it never waits for
 sync inserts (their FK `KEY SHARE`), while account deletion keeps `FOR UPDATE`; `/polp/integrations` returns `isDefault` only while the
-connection is `AUTHORISED`, never promotes another account, and never changes the selected scope or any total. A CNPJ consent created when the company has no
-bank account gets `PolpIntegration.AutoDefaultPending`; syncs of a flagged consent try `DefaultBankAccounts.AssignPendingAsync`
-(retried until it succeeds, never fails the sync); once any default exists every flag is cleared, so later banks never become
-default automatically. Changing the default refetches only `/polp/integrations`, never `bumpDataRefresh`.
+connection is `AUTHORISED`, never promotes another account, and never changes the selected scope or any total. Automatic default (approved by the owner on 2026-11-30): every
+sync of a CNPJ user (`PolpSyncService.CommitAsync`, all sync paths) runs `DefaultBankAccounts.AssignIfMissingAsync`, which
+does nothing while an effective default exists (`HasEffectiveDefaultAsync`: `IsDefault` on an active account of an
+`AUTHORISED` connection, same criterion as `/polp/integrations`); otherwise (never set, disconnected, authorization ended)
+it picks among the non-card accounts of every `AUTHORISED` connection (corrente > pagamento > poupança, then oldest),
+clears any stale `IsDefault` and never fails the sync. A valid default is never replaced automatically; manual change stays.
+`PolpIntegration.AutoDefaultPending` is a legacy column no longer read or written. Changing the default refetches only `/polp/integrations`, never `bumpDataRefresh`.
 `PolpIntegration` tracks an open-finance link
 per user/institution. `ConsentRecord` is the append-only log of accepted Terms/Privacy versions and
 bank-connection notices; existing users get `UserInfoDto.PendingPrivacyVersion` from `/auth/me`/login until they
@@ -171,7 +212,14 @@ acknowledge the current version in the dashboard notice (`POST /api/account/priv
 `Kind = privacy_notice` = ciência, never consent; `ConsentKinds.Manifestation` maps each kind to ciência / aceite
 contratual / consentimento / declaração; a version that needs consent sets `LegalDocuments.PrivacyVersionRequiresConsent`
 and must collect `ConsentKinds.SpecificConsent` per purpose in its own flow) (versions in `LegalDocuments.cs` and `frontend/src/legal/versions.js`,
-must match). `Transaction` → `BankAccount` is `SetNull`, so deleting accounts must go through
+must match). The monthly e-mail notice keeps consent as its legal basis (owner decision, 2026-11-30): every change of
+`MonthlySummaryEnabled` in `PUT /api/account/notifications` appends, in the same transaction under the user-row lock, a
+`SpecificConsent` (on) or `ConsentWithdrawal` (off) record with `Reference = ConsentPurposes.MonthlySummaryEmail` and
+`Version = LegalDocuments.MonthlySummaryConsentVersion` (turning on requires the version the screen showed); no change,
+no record. Sending still follows `MonthlySummaryEnabled`. Accounts that had it on without a recorded consent are
+switched off by the data-only migration `DisableUnconsentedMonthlySummary` (owner decision, 2026-11-30): no
+retroactive consent and no withdrawal record are written, accounts with a recorded consent are untouched, and the
+affected users can turn it on again in Privacidade e dados. `Transaction` → `BankAccount` is `SetNull`, so deleting accounts must go through
 `PolpDisconnectService.DeleteAccountsDataAsync` to avoid orphaned statements. Credit cards come only
 from the bank (no manual cards or installments; migration `RemoveManualCardsAndInstallments`).
 
@@ -431,6 +479,17 @@ no DARF/DAS/GPS revenue code, so the specific tax is never shown, only the autho
 
 ### Other backend services
 
+- `ApiRateLimit` (approved direction by the owner on 2026-11-29; every value provisional and configurable under
+  `RateLimiting:Api` until hosting is sized): the ASP.NET global limiter covers every route, in memory per instance
+  (capacity protection; business limits that must survive restarts stay persistent where they are). Bands by endpoint
+  metadata (`[RateLimitBand]`, `[EncryptedScan]`) or by default (authenticated GET = Read, other authenticated = Write,
+  no session = Anonymous keyed by `NetworkSource`, `investments-read` policy = Investments): per-user/source concurrency,
+  then lanes (`Http`, plus separate `PriorityLane` for logout/deletion/disconnect and `WebhookLane` so HTTP peaks never
+  block them; `HeavyLane` on top for decrypting report scans), then a sliding window last (only admitted requests consume
+  it). Rejections share one contract: 429 `rate_limited` (user excess) or 503 `capacity` (lane full), `Retry-After` and
+  `retryAfterSeconds`. Webhook has no window, only its lane. Startup warns when lanes + `WorkerConnectionReserve` exceed
+  `Database:MaxPoolSize`. Frontend: `apiFetch` records `Retry-After` of 429/503 (`apiPausedFor`), periodic reads skip
+  their turn until then, nothing is retried automatically (writes never).
 - `UserOperationRateLimit`: per-user in-memory ASP.NET rate limits on data export (5/h) and full Pix key
   reveal (60/10 min), with their own 429 response. Employee/supplier writes run under the user-row lock (`LockedAsync`),
   so limits are atomic; only a real unique violation (`DatabaseFailure.IsUniqueViolation`) is a 409.
@@ -440,12 +499,24 @@ no DARF/DAS/GPS revenue code, so the specific tax is never shown, only the autho
   locked). Counters live in `PolpApiCooldowns` (`Attempts` column, `PersistentRateLimit.CountAttemptAsync`, one atomic
   statement), keyed by a server-keyed HMAC of the IP and of the typed identifier (never the raw values). The IP is
   normalized by `NetworkSource` (approved by the owner on 2026-11-24): IPv6 grouped by /64, IPv4 and IPv4-mapped IPv6
-  by address; the same helper feeds the Polp queue `SourceKey`. Limits unchanged (5 per account, 100 per source). Every attempt
+  by address; the same helper feeds the Polp queue `SourceKey`. Login (approved by the owner on 2026-11-29,
+  `BeginLoginAsync`): 5 attempts per account + source and 100 per source per 15 min block; above 20 attempts of the
+  account across all sources in the window, one attempt per 30 s (shared GCRA, no 15-min block of the owner); an attempt
+  refused by that pace does not count for the pair or the account; the identifier is parsed once
+  (`RateLimitService.ParseLoginIdentifier`) so case or document punctuation never splits counters, and the account lookup
+  uses that same parsed value: with `@` only by e-mail, digits plus `. - / space` only by `DocumentHash`, anything else
+  finds no account (still counted, dummy BCrypt); no IP history is kept. E-mail and CPF/CNPJ of the same account keep
+  separate counters (approved by the owner on 2026-11-30): a shared counter would let a lockout caused through the
+  e-mail show up on a CPF attempt and reveal which CPF belongs to that e-mail; the accepted cost is at most twice the
+  attempts for someone alternating both, with the same limits and intervals. Registration and account deletion keep 5 per
+  identifier and 100 per source (`BeginAsync`). Every attempt
   reserves its slot before the password is checked (`BeginAsync`), so concurrent requests cannot pass the limit together;
-  a success clears the identifier counter and refunds only its own IP slot, never the IP's failures. A database failure
+  a successful login clears its pair counter and refunds only its own source and account slots, never their failures; a successful
+  registration clears the identifier counter but keeps its IP slot (approved by the owner on 2026-11-29: preventive limit on
+  mass account creation, 100 registrations per source per 15 min, same counter as the attempts). A database failure
   propagates (no attempt without the control). Expired counters are deleted at most once a minute by login traffic and by
-  the daily `PolpInboxCleanupService`. Privacy Policy 2026-11-24 describes this storage. It does not limit successful
-  registrations from one network (owner decided not to add registration thresholds for now).
+  the daily `PolpInboxCleanupService`. Privacy Policy 2026-11-24 describes this storage. A blocked registration still
+  answers the generic 400 (no enumeration).
 - `ScheduledEmailService` / `EmailService`: background hosted service sending transactional email
   (via Resend): one aggregated due-date reminder per user (opt-out) and an opt-in monthly notice,
   both without names or amounts.
@@ -492,11 +563,19 @@ the same span of the previous period, with both labels naming that span (`compar
 compare whole against whole). The
   transaction list stays in Relatórios. `GET /transactions/report` still accepts `excludeTransfers`. Business endpoints added later must check `DocumentType` server-side too.
 - Bank-dependent pages with nothing to show render `components/dashboard/NoBankAccount` (page title + card in the
-  Cartões style): no AUTHORISED bank → "Conectar banco"; syncing/failed come from `accountsSync` of
-  `/investments/connections` (`SyncedLocally` + dead `Backfill` inbox event), never from `lastSyncedAt`, which the
+  Cartões style): no AUTHORISED bank → "Conectar banco"; syncing/delayed/failed come from `accountsSync` of
+  `/investments/connections` (`SyncedLocally` + latest `Backfill` inbox event: `Dead` = failed; no event, `Done`
+  without `SyncedLocally` or `Pending` after a failed attempt = delayed), never from `lastSyncedAt`, which the
   investment import also stamps while the account backfill is still running. `AccountContext.bankStatus` is the single criterion
-  (`loading | error | none | authorizing | syncing | failed | connected`; only Polp `AUTHORISED` counts as connected,
-  `AWAITING_AUTHORIZATION` is `authorizing`); `noBankConnected` (loaded, nothing AUTHORISED) lets Cartões skip its request.
+  (`loading | error | none | authorizing | syncing | delayed | partial_failed | failed | connected`; only Polp `AUTHORISED`
+  counts as connected, `AWAITING_AUTHORIZATION` is `authorizing`); `noBankConnected` (loaded, nothing AUTHORISED) lets
+  Cartões skip its request. The failed state has no "Conectar banco" button (recovery is automatic). Approved by the
+  owner on 2026-11-29: skeletons only while syncing (never while delayed); `BankSyncStatus` next to the title shows one
+  state, by priority failure (partial sync failure or failed silent refresh) > delayed > syncing; silent refreshes
+  (`refreshData`, `utils/refreshKey.js` `failedRefresh`, `hooks/useRefreshFailure.js`) keep the last valid data of the
+  same selection on failure and are retried on the existing 60 s accounts poll; reloads after a user action
+  (`version`, `reloadKey`) never keep the old state. The tab refresh fires when any connection reaches `done` from
+  another state (not on the first read of the session).
 - `pages/dashboard/*` are the authenticated app screens (income/expenses, reports, categories,
   investments, cards); `pages/home/sections/*` compose the public marketing landing page.
 - Savings goals and the emergency reserve live on the server (`PlanningController`,
@@ -533,7 +612,8 @@ compare whole against whole). The
 - Migrations never delete audit trails (`*Events`), user choices or bank data unless the product owner decided it
   and the decision is recorded here; the existing ones (`RemoveSupplierPaymentStatus`, `EmployeeCosts`,
   `RemoveEmployeeCostLinks`, `AutomaticEmergencyReserve`, `RemovePayrollCharges`) were such decisions, applied
-  only to the dev database.
+  only to the dev database. `DisableUnconsentedMonthlySummary` (2026-11-30, turns off the monthly notice without a
+  recorded consent) is also an owner decision, prepared but not yet applied to any database.
 - Migration IDs up to `20261120050000_InactivityDeletionClaim` include hand-written future dates and are all applied in
   the dev database (two old IDs, `20261101022723_AddPerformanceIndexes` and `20261109190000_AddTransactionInstallmentInfo`,
   remain only in its history after renames; EF ignores them). A new migration must sort after that ID: if `dotnet ef

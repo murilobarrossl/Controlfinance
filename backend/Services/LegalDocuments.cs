@@ -9,8 +9,10 @@ namespace ControlFinance.API.Services;
 public static class LegalDocuments
 {
     public const string TermsVersion = "2026-11-20";
-    public const string PrivacyVersion = "2026-11-24";
+    public const string PrivacyVersion = "2026-11-27";
     public const string BankConnectionNoticeVersion = "2026-11-20";
+    // Texto da opção "Aviso mensal" e da nota sobre o envio pela Resend, em Privacidade e dados.
+    public const string MonthlySummaryConsentVersion = "2026-11-30";
 
     // Mudança que crie tratamento baseado em consentimento (nova finalidade sem outra base legal) não
     // pode ser resolvida pelo aviso "Entendi": marque true junto com a nova versão e colete um

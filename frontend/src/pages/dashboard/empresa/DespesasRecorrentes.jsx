@@ -1,6 +1,10 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { getRecurringExpenses } from "../../../api/recurringExpenses.js";
+import BankSyncStatus from "../../../components/dashboard/BankSyncStatus/BankSyncStatus.jsx";
+import useBankSync from "../../../hooks/useBankSync.js";
+import { currentResult, failedRefresh, refreshKeyOf, resultFailed } from "../../../utils/refreshKey.js";
+import useReportRefreshFailure from "../../../hooks/useRefreshFailure.js";
 import { isAbortError } from "../../../api/client.js";
 import { useAccount } from "../../../context/AccountContext.jsx";
 import NoBankAccount from "../../../components/dashboard/NoBankAccount/NoBankAccount.jsx";
@@ -33,6 +37,7 @@ export default function DespesasRecorrentes() {
   const month = parsed && parsed <= lastMonth && parsed.getUTCFullYear() >= 2000 ? parsed : lastMonth;
   const monthKey = monthParam(month);
   const { scopeKey: accountScopeKey, scopeQuery, dataRefreshKey, accountsStatus, connections, accounts } = useAccount();
+  const { awaiting } = useBankSync();
   const scopeKey = accountScopeKey || (accounts.some(isCreditCardAccount) ? "cards" : "");
   const [result, setResult] = useState(null);
   const [search, setSearch] = useState("");
@@ -40,8 +45,8 @@ export default function DespesasRecorrentes() {
   const [retry, setRetry] = useState(0);
   const syncKey = connections.map((c) => `${c.id}:${c.lastSyncedAt ?? ""}:${c.status}`).sort().join("|");
   const query = useDebounced(search.trim(), 300);
-  const baseKey = `${scopeKey}|${dataRefreshKey}|${syncKey}|${monthKey}|${retry}`;
-  const key = `${baseKey}|${query}|${page}`;
+  const baseKey = `${scopeKey}|${monthKey}|${retry}`;
+  const key = refreshKeyOf(`${baseKey}|${query}|${page}`, `${dataRefreshKey}|${syncKey}`);
   const year = month.getUTCFullYear();
   const monthNumber = month.getUTCMonth() + 1;
 
@@ -49,20 +54,24 @@ export default function DespesasRecorrentes() {
     if (accountsStatus !== "ready" || !scopeKey) return;
     const controller = new AbortController();
     getRecurringExpenses({ ...scopeQuery, year, month: monthNumber, page, search: query }, { signal: controller.signal })
-      .then((data) => setResult({ key, baseKey, data, error: "" }))
+      .then((data) => setResult({ key, baseKey, query, data, error: "" }))
       .catch((err) => {
         if (controller.signal.aborted || isAbortError(err)) return;
-        setResult({ key, baseKey, data: null, error: err.message || "Não foi possível carregar as despesas recorrentes." });
+        setResult((prev) => failedRefresh(prev, { key, baseKey, query, data: null, error: err.message || "Não foi possível carregar as despesas recorrentes." }));
       });
     return () => controller.abort();
   }, [key, baseKey, scopeKey, scopeQuery, accountsStatus, year, monthNumber, page, query]);
 
-  const ready = result?.key === key ? result : null;
-  const data = ready?.data ?? (result?.baseKey === baseKey ? result.data : null);
-  const shown = data?.items ?? [];
+  const ready = currentResult(result, key);
+  useReportRefreshFailure(resultFailed(ready));
+  // Totais do mês podem continuar enquanto outra página da mesma busca carrega; as linhas nunca vêm de outra
+  // página ou busca.
+  const data = ready?.data ?? (result?.baseKey === baseKey && result?.query === query ? result.data : null);
+  const listData = ready?.data ?? null;
+  const shown = listData?.items ?? [];
   const totalCount = data?.totalCount ?? 0;
   const totalPages = Math.max(1, Math.ceil(totalCount / (data?.pageSize || PAGE_SIZE)));
-  const currentPage = data?.page ?? page;
+  const currentPage = listData?.page ?? page;
   const detailPath = (item) => `/dashboard/despesas-recorrentes/${item.id}?mes=${monthKey}`;
   const shift = (delta) => {
     const target = new Date(Date.UTC(year, monthNumber - 1 + delta, 1));
@@ -70,17 +79,17 @@ export default function DespesasRecorrentes() {
     setPage(1);
   };
 
-  if (accountsStatus === "ready" && !scopeKey) return <NoBankAccount title="Despesas recorrentes" subject="recurring" />;
+  if (accountsStatus === "ready" && !scopeKey && !awaiting) return <NoBankAccount title="Despesas recorrentes" subject="recurring" />;
 
   return (
     <div className="recurring-expenses-page">
-    <BusinessModule title="Despesas recorrentes" ready>
+    <BusinessModule title="Despesas recorrentes" ready status={<BankSyncStatus />}>
       <div className="registry recurring-expenses">
         <div className="recurring-expenses__period">
           <RangePicker label={formatMonthLong(month)} onPrev={() => shift(-1)} onNext={() => shift(1)}
             prevDisabled={year === 2000 && monthNumber === 1} nextDisabled={month >= lastMonth} />
         </div>
-        {accountsStatus === "error" ? <p className="registry__error" role="alert">Não foi possível carregar as contas. Recarregue a página para tentar novamente.</p>
+        {accountsStatus === "error" ? <p className="registry__error" role="alert">Não foi possível carregar as contas.</p>
           : ready?.error ? <div role="alert"><p className="registry__error">{ready.error}</p><button type="button" className="recurring-expenses__retry" onClick={() => setRetry((v) => v + 1)}>Tentar novamente</button></div>
           : <>
             <dl className="registry-summary summary-dividers" aria-busy={!data}>
@@ -95,13 +104,13 @@ export default function DespesasRecorrentes() {
                   autoComplete="off" value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} />
               </div>
               <div className="registry__table-wrap">
-                <table className="biz-table registry__table recurring-expenses__table" aria-busy={!data}>
+                <table className="biz-table registry__table recurring-expenses__table" aria-busy={!listData}>
                   <thead><tr>
                     <th scope="col">Serviço ou estabelecimento</th><th scope="col" className="biz-table__numeric">Última cobrança</th><th scope="col">Frequência</th>
                     <th scope="col">Último registro</th><th scope="col">Próxima estimada</th>
                   </tr></thead>
                   <tbody>
-                    {!data ? Array.from({ length: 4 }, (_, i) => <tr key={i} className="registry__placeholder"><td colSpan={5}><Skeleton width="100%" height="1.1rem" /></td></tr>)
+                    {!listData ? Array.from({ length: 4 }, (_, i) => <tr key={i} className="registry__placeholder"><td colSpan={5}><Skeleton width="100%" height="1.1rem" /></td></tr>)
                       : shown.length === 0 ? <tr className="biz-table__state"><td colSpan={5}>{search.trim() ? "Nenhuma recorrência encontrada com essa busca." : "Nenhuma despesa recorrente encontrada."}</td></tr>
                       : shown.map((item) => <tr key={item.id} className="registry__row" onClick={(e) => openRow(e, navigate, detailPath(item))}>
                         <td data-label="Serviço"><div className="recurring-expenses__merchant">

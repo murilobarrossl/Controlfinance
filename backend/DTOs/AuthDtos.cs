@@ -43,6 +43,36 @@ public class RegisterRequestDto
     public string? TimeZone { get; set; }
 }
 
+public class PhoneDto
+{
+    public string? Phone { get; set; }
+}
+
+public class AddressDto
+{
+    public string? PostalCode { get; set; }
+    public string? Street { get; set; }
+    public string? Number { get; set; }
+    public string? Complement { get; set; }
+    public string? District { get; set; }
+    public string? City { get; set; }
+    public string? State { get; set; }
+}
+
+public class PostalCodeLookupRequestDto
+{
+    public string? PostalCode { get; set; }
+}
+
+public class PostalCodeLookupDto
+{
+    public string PostalCode { get; set; } = string.Empty;
+    public string? Street { get; set; }
+    public string? District { get; set; }
+    public string? City { get; set; }
+    public string? State { get; set; }
+}
+
 public class LoginRequestDto
 {
     /// <summary>
@@ -90,6 +120,10 @@ public class NotificationPreferencesDto
 {
     public bool DueRemindersEnabled { get; set; }
     public bool MonthlySummaryEnabled { get; set; }
+    /// <summary>Versão do texto do aviso mensal exibido (LegalDocuments.MonthlySummaryConsentVersion). Exigida só
+    /// ao ligar o aviso.</summary>
+    [MaxLength(40)]
+    public string? MonthlySummaryConsentVersion { get; set; }
 }
 
 public class ConfirmPasswordDto

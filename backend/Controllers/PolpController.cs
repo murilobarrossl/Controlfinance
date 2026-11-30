@@ -87,6 +87,7 @@ public class PolpController(
     private static readonly TimeSpan ConnectLease = TimeSpan.FromMinutes(1);
 
     [HttpPost("integrations")]
+    [RateLimitBand(RateLimitBand.Polp)]
     public async Task<IActionResult> Connect([FromBody] PolpConnectDto dto, CancellationToken ct)
     {
         if (!Guid.TryParse(dto.ConnectorId, out var institutionId))
@@ -268,11 +269,7 @@ public class PolpController(
                 ExecutionStatus = created.ExecutionStatus,
                 InstitutionName = institutionName,
                 ConsentProductsJson = PolpConsentMetadataService.SerializeProducts(created.Products),
-                UpdatedAt = DateTime.UtcNow,
-                // Decidido aqui, antes de qualquer conta chegar: só um banco iniciado sem nenhum
-                // outro banco com contas pode virar padrão sozinho (DefaultBankAccounts).
-                AutoDefaultPending = documentType == DocumentTypes.Cnpj
-                    && !await db.BankAccounts.AnyAsync(b => b.UserId == UserId && b.PolpIntegrationId != null, ct)
+                UpdatedAt = DateTime.UtcNow
             };
             db.PolpIntegrations.Add(localIntegration);
         }
@@ -415,6 +412,7 @@ public class PolpController(
     }
 
     [HttpPost("integrations/{id:guid}/status-check")]
+    [RateLimitBand(RateLimitBand.Polp)]
     public async Task<IActionResult> RequestStatusCheck(Guid id, CancellationToken ct)
     {
         var local = await FindOwnAsync(id, ct);
@@ -438,6 +436,7 @@ public class PolpController(
     // ocupa uma vaga da fila de verificações (mesmos limites por consentimento, usuário, origem e total) e
     // passa pelo circuito e pelo PolpRequestBudget com uma única tentativa HTTP.
     [HttpPost("integrations/{id:guid}/authorization")]
+    [RateLimitBand(RateLimitBand.Polp)]
     public async Task<IActionResult> ResumeAuthorization(Guid id, CancellationToken ct)
     {
         var local = await FindOwnAsync(id, ct);
@@ -638,6 +637,7 @@ public class PolpController(
     // automática, por isso a janela de 1 minuto por conta.
 
     [HttpPost("accounts/{id:guid}/balance-sync")]
+    [RateLimitBand(RateLimitBand.Polp)]
     public async Task<IActionResult> SyncBalance(Guid id, CancellationToken ct)
     {
         var account = await db.BankAccounts
@@ -702,6 +702,7 @@ public class PolpController(
     // Saldo de todas as contas (não cartões) de uma conexão. Uma chamada por conta, em série, com a
     // mesma janela por conta da rota acima: o limite de 30 req/min da Polp é global do cliente.
     [HttpPost("integrations/{id:guid}/balance-sync")]
+    [RateLimitBand(RateLimitBand.Polp)]
     public async Task<IActionResult> SyncConnectionBalance(Guid id, CancellationToken ct)
     {
         var integration = await db.PolpIntegrations
@@ -814,6 +815,7 @@ public class PolpController(
     // ele ficou pendente: a tela não pode afirmar que o fornecedor apagou algo que ele não
     // confirmou. Desconectar não exclui a conta do Control Finance (isso é DELETE /api/account).
     [HttpDelete("integrations/{id:guid}")]
+    [RateLimitBand(RateLimitBand.Priority)]
     public async Task<IActionResult> Disconnect(Guid id, CancellationToken ct)
     {
         var local = await db.PolpIntegrations

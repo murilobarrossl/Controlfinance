@@ -301,14 +301,12 @@ public class PolpSyncService(
         {
             db.ChangeTracker.Clear();
         }
-        // Só conexões marcadas no Connect pagam essa verificação; a marca cai assim que a empresa
-        // tem conta padrão.
-        if (plan.Integration.AutoDefaultPending)
+        if (user.DocumentType == DocumentTypes.Cnpj)
         {
             // Os dados do banco já foram gravados: uma falha aqui não pode marcar o sync como falho.
             try
             {
-                await DefaultBankAccounts.AssignPendingAsync(db, userId, plan.Integration.Id, ct);
+                await DefaultBankAccounts.AssignIfMissingAsync(db, userId, ct);
             }
             catch (Exception ex) when (!ct.IsCancellationRequested)
             {

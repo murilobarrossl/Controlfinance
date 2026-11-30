@@ -32,7 +32,7 @@ export default function LoginPage({ mode = "email" }) {
   const phone = usePhoneLayout();
   const FormTitle = phone ? "h1" : "h2";
   const navigate = useNavigate();
-  const { login: startSession } = useAuth();
+  const { login: startSession, loginNotice: notice, clearLoginNotice } = useAuth();
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -77,6 +77,7 @@ export default function LoginPage({ mode = "email" }) {
     e.preventDefault();
     if (submitting) return;
     setError("");
+    clearLoginNotice();
     setSubmitting(true);
 
     try {
@@ -208,6 +209,11 @@ export default function LoginPage({ mode = "email" }) {
           </div>
 
           <div className="login__actions auth-actions">
+            {notice && !error && (
+              <p className="login__error auth-error" role="alert">
+                {notice}
+              </p>
+            )}
             {error && (
               <p key={errorAttempt} id="login-error" className="login__error auth-error" role="alert">
                 {error}

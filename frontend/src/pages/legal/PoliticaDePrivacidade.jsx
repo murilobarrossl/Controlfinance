@@ -21,16 +21,26 @@ export default function PoliticaDePrivacidade() {
   }, []);
 
   return (
-    <LegalPageLayout kicker="Legal" title="Política de privacidade" updatedAt={`24 de novembro de 2026 (versão ${PRIVACY_VERSION})`}>
+    <LegalPageLayout kicker="Legal" title="Política de privacidade" updatedAt={`27 de novembro de 2026 (versão ${PRIVACY_VERSION})`}>
       <h2>Resumo</h2>
       <ul>
-        <li>Coletamos o mínimo para o painel funcionar. O número do seu CPF/CNPJ não fica guardado, e não pedimos telefone.</li>
+        <li>Coletamos o mínimo para o painel funcionar. No cadastro pedimos nome, e-mail e CPF/CNPJ; o número do seu CPF/CNPJ não fica guardado. Não pedimos endereço nem celular, e o e-mail é o nosso único canal de comunicação com você: não enviamos SMS.</li>
         <li>Se você conectar um banco, guardamos contas, saldos, extrato, dados de cartão, investimentos, caixinhas e, para CPF, contratos de empréstimo, cifrados, enquanto a autorização no banco estiver ativa. Se ela expirar ou for revogada no banco, os dados deixam de ser usados e são apagados após 30 dias.</li>
         <li>Os dados passam só por fornecedores indispensáveis ao serviço, listados abaixo. Não vendemos dados e não usamos para publicidade.</li>
+        <li>Só usamos o cookie de sessão e o armazenamento do navegador necessários para o painel funcionar. Não usamos cookies de publicidade nem ferramentas de análise ou rastreamento, por isso não há preferências de cookies a escolher.</li>
         <li>No painel, em <strong>Privacidade e dados</strong>, você baixa uma cópia de tudo, desconecta bancos, desliga e-mails e exclui a conta.</li>
       </ul>
 
-      <h2>O que mudou nesta versão (24 de novembro de 2026)</h2>
+      <h2>O que mudou nesta versão (27 de novembro de 2026)</h2>
+      <ul>
+        <li>
+          A descrição dos cookies e do armazenamento no navegador ficou completa (seção 2): inclui o armazenamento da
+          aba usado na lista de Investimentos, os avisos dispensados e o carregamento dos logos das instituições, que
+          vêm de servidores externos. Nada disso é novo no funcionamento do Control Finance.
+        </li>
+      </ul>
+
+      <h2>O que mudou na versão de 24 de novembro de 2026</h2>
       <p>
         Os limites de tentativas de login, cadastro e exclusão de conta passaram a valer em todos os servidores do Control
         Finance: em vez de ficar só na memória de cada servidor, a contagem é guardada no banco, com códigos irreversíveis
@@ -161,6 +171,11 @@ export default function PoliticaDePrivacidade() {
       <p><strong>Cadastro</strong></p>
       <ul>
         <li>Nome e e-mail.</li>
+        <li>
+          Não pedimos endereço nem celular. Se a sua conta tiver um endereço ou celular informado antes, ele fica
+          guardado cifrado, não é usado para nada nem enviado a ninguém, aparece na cópia dos seus dados e é apagado com
+          a conta.
+        </li>
         <li>Fuso horário do seu aparelho, informado no cadastro, para calcular datas de vencimento e o dia de envio dos e-mails.</li>
         <li>Senha: guardada só como hash (bcrypt), que não permite recuperar a senha.</li>
         <li>
@@ -208,7 +223,7 @@ export default function PoliticaDePrivacidade() {
       <ul>
         <li>Categorias e edições de nome/categoria das transações importadas.</li>
         <li>Metas de economia que você cria na aba Investimentos: nome, valor-alvo e prazo de cada meta. Ficam na sua conta, nos nossos servidores, com nome e valor-alvo cifrados.</li>
-        <li>Marcações que você faz em investimentos e caixinhas importados: quais compõem a sua reserva de emergência e a qual meta cada um está vinculado. O valor da reserva e o progresso das metas são calculados a partir dos saldos informados pelos bancos; você não digita esses valores. Se você tiver informado uma regra de rendimento (por exemplo, percentual do CDI), ela também fica guardada.</li>
+        <li>Vínculos que você faz entre investimentos ou caixinhas importados e cada meta. A reserva de emergência não é marcada por você: ela é formada automaticamente pelas caixinhas importadas cujo nome contém “reserva”, “emergência” ou “colchão” (exceto as vinculadas a uma meta), e nada é guardado à parte para ela além das próprias caixinhas. Se a sua conta tiver um registro de reserva de uma versão anterior (conta vinculada e data), ele fica guardado, não é usado, entra na cópia dos seus dados e é apagado com a conta. O valor da reserva e o progresso das metas são calculados a partir dos saldos informados pelos bancos; você não digita esses valores. Regras de rendimento (por exemplo, percentual do CDI) informadas antes, se houver, continuam guardadas e entram na cópia dos seus dados, mas não são usadas em nenhum cálculo; o painel não permite mais informar novas.</li>
       </ul>
 
       <p><strong>Dados que a empresa cadastra (só contas CNPJ)</strong></p>
@@ -280,7 +295,7 @@ export default function PoliticaDePrivacidade() {
       <p><strong>Registros de aceite e preferências</strong></p>
       <ul>
         <li>Versão dos Termos de Uso aceita, versão desta Política apresentada, declaração de maioridade e data/hora; cada autorização de conexão bancária (instituição, versão do aviso e data/hora).</li>
-        <li>Suas escolhas de e-mail (lembrete de vencimento e aviso mensal).</li>
+        <li>Suas escolhas de e-mail (lembrete de vencimento e aviso mensal). Para o aviso mensal, também cada vez que você o liga ou desliga: a finalidade, a versão do texto exibido e a data e hora, como prova do consentimento e da revogação. Esses registros entram na cópia dos seus dados e seguem o prazo dos registros de aceite (seção 7).</li>
       </ul>
 
       <p><strong>Dados técnicos</strong></p>
@@ -305,18 +320,45 @@ export default function PoliticaDePrivacidade() {
         </li>
       </ul>
 
-      <p><strong>Neste navegador</strong></p>
+      <p><strong>Cookies e armazenamento neste navegador</strong></p>
       <ul>
-        <li>Um cookie de sessão (essencial, não legível por scripts da página), que expira em até 8 horas ou ao sair.</li>
-        <li>No armazenamento local do navegador: identificador interno do usuário, conta selecionada no painel e uma conexão bancária em andamento. São apagados ao sair da conta.</li>
+        <li>
+          Cookie de sessão (<code>access_token</code>): mantém você conectado. É essencial, não pode ser lido por
+          scripts da página, só é enviado ao servidor do Control Finance e expira em até 8 horas ou quando você sai.
+        </li>
+        <li>
+          Proteção contra requisições forjadas por outros sites: o código que a acompanha fica só na memória da página
+          aberta, sem cookie nem armazenamento, e some ao recarregar ou fechar a página.
+        </li>
+        <li>
+          Armazenamento local do navegador: identificador interno do usuário (para separar o que fica neste navegador
+          quando mais de uma pessoa usa o mesmo aparelho), conta selecionada no painel, uma conexão bancária em andamento
+          e os avisos de sincronização de investimentos que você dispensou. São apagados ao sair da conta.
+        </li>
+        <li>
+          Armazenamento da aba: filtros, visualização e posição na lista de Investimentos, para voltar ao mesmo ponto
+          depois de abrir um item. São apagados ao fechar a aba.
+        </li>
         <li>Metas e reserva registradas antes desta versão ficavam só no navegador. No primeiro acesso depois dela, são levadas para a sua conta e apagadas do navegador assim que ficam guardadas. Se o navegador tiver uma reserva diferente da já salva na conta, você escolhe qual manter.</li>
-        <li>Não usamos cookies de publicidade nem ferramentas de análise de navegação.</li>
+        <li>
+          Logos das instituições conectadas: são carregados diretamente dos endereços informados pela Polp. Para mostrá-los,
+          o navegador faz o pedido a esses servidores, que recebem, como em qualquer acesso à internet, o seu endereço IP e
+          dados técnicos do navegador. O pedido não informa de qual página ele saiu nem leva dados da sua conta. O Control
+          Finance não controla se esses servidores gravam cookies próprios.
+        </li>
+        <li>
+          Todos esses itens são necessários para o painel funcionar como você pediu. Não usamos cookies de publicidade,
+          ferramentas de análise de navegação nem rastreamento, por isso não há preferências de cookies a escolher. Você
+          pode apagar cookies e armazenamento nas configurações do navegador; sem o cookie de sessão, não é possível
+          continuar conectado.
+        </li>
       </ul>
 
       <h2>3. Para que usamos e com qual base legal</h2>
       <p>As hipóteses legais (LGPD, art. 7º) adotadas para cada finalidade:</p>
       <ul>
         <li>Criar e manter sua conta e mostrar o painel: execução de contrato (LGPD, art. 7º, V).</li>
+        <li>Cookie de sessão e armazenamento no navegador descritos na seção 2: fazem parte de manter sua conta e o painel funcionando (execução de contrato, art. 7º, V). Não são usados para análise, publicidade ou perfil.</li>
         <li>
           Conectar bancos, importar seus dados e usá-los para mostrar saldos, receitas e despesas, cartões, investimentos e
           relatórios e, em contas CNPJ, para o fechamento de caixa, para identificar pagamentos aos funcionários que você
@@ -329,7 +371,7 @@ export default function PoliticaDePrivacidade() {
         <li>Limitar tentativas de acesso e proteger a conta: legítimo interesse (art. 7º, IX, e art. 10, II), usando só o estritamente necessário (para isso, guardamos só códigos irreversíveis do IP e do identificador digitado, com a contagem de tentativas de uma janela de 15 minutos, apagados depois que a janela termina).</li>
         <li>Repartir entre os usuários a capacidade da integração bancária (conexão, verificação, retomada e atualização de saldo) e conter abusos: legítimo interesse (art. 7º, IX, e art. 10, II), usando só um código irreversível derivado do IP, gravado apenas enquanto a operação aguarda ou está em andamento e apagado quando ela termina ou expira.</li>
         <li>Registros de acesso, quando gravados: cumprimento de obrigação legal (art. 7º, II; Marco Civil da Internet, art. 15).</li>
-        <li>Investimentos e caixinhas importados, e as projeções feitas com eles: execução de contrato, a seu pedido, ao conectar o banco.</li>
+        <li>Investimentos e caixinhas importados: execução de contrato, a seu pedido, ao conectar o banco.</li>
         <li>Contratos de empréstimo importados (só CPF): execução de contrato, a seu pedido, ao conectar o banco e autorizar operações de crédito.</li>
         <li>Guardar registros de aceite: exercício regular de direitos (art. 7º, VI).</li>
         <li>Mostrar os detalhes de cada transação importada: execução de contrato (art. 7º, V).</li>
@@ -369,6 +411,10 @@ export default function PoliticaDePrivacidade() {
           <strong>Resend</strong> (envio de e-mails, processamento nos Estados Unidos): recebe só o seu endereço de e-mail e o
           texto do aviso, que não traz nome, transações nem valores.
         </li>
+        <li>
+          <strong>Servidores dos logos das instituições</strong>: recebem do seu navegador o pedido da imagem do logo,
+          com seu IP e dados técnicos do navegador, como descrito na seção 2. Não enviamos a eles nenhum dado da sua conta.
+        </li>
         <li><strong>Hospedagem da aplicação e do banco de dados</strong>: <strong>[PENDENTE: provedor e região]</strong>.</li>
         <li>Autoridades públicas, quando houver obrigação legal ou ordem judicial.</li>
       </ul>
@@ -389,7 +435,7 @@ export default function PoliticaDePrivacidade() {
 
       <h2>6. Como protegemos</h2>
       <ul>
-        <li>Saldos, valores, limites, faturas, descrições de transações (inclusive a descrição original do banco), nome comercial, razão social, CNPJ e dígitos de conta da outra parte, dígitos do cartão usado, valor em moeda estrangeira, investimentos e caixinhas importados (nomes e valores de contratos, posições e movimentações), contratos de empréstimo importados, nomes e valores-alvo das metas, IP dos registros de acesso e os dígitos de conta guardados são cifrados (AES-256-GCM) no banco de dados, com chaves que podem ser trocadas periodicamente.</li>
+        <li>Saldos, valores, limites, faturas, descrições de transações (inclusive a descrição original do banco), nome comercial, razão social, CNPJ e dígitos de conta da outra parte, dígitos do cartão usado, valor em moeda estrangeira, investimentos e caixinhas importados (nomes e valores de contratos, posições e movimentações), contratos de empréstimo importados, nomes e valores-alvo das metas, endereço e celular informados antes (se houver), IP dos registros de acesso e os dígitos de conta guardados são cifrados (AES-256-GCM) no banco de dados, com chaves que podem ser trocadas periodicamente.</li>
         <li>Comunicação cifrada (HTTPS) entre o navegador, o Control Finance e os fornecedores.</li>
         <li>Sessão em cookie que scripts da página não conseguem ler, com proteção contra requisições forjadas por outros sites.</li>
         <li>Cada pessoa só acessa os próprios dados; tentativas repetidas de login são bloqueadas temporariamente.</li>
@@ -399,9 +445,11 @@ export default function PoliticaDePrivacidade() {
 
       <h2>7. Por quanto tempo guardamos</h2>
       <ul>
-        <li>Cadastro, reserva de emergência, metas de economia, edições e preferências: até você excluir a conta (ou remover o item). Uma meta cujos investimentos vinculados vinham todos de um banco é apagada quando esse banco é desconectado.</li>
+        <li>Cadastro (inclusive endereço e celular informados antes, se houver), registro de reserva de uma versão anterior (se houver), metas de economia, edições e preferências: até você excluir a conta (ou remover o item). Uma meta cujos investimentos vinculados vinham todos de um banco é apagada quando esse banco é desconectado.</li>
         <li>Dados de um banco conectado, inclusive investimentos, caixinhas e contratos de empréstimo: até você desconectar esse banco ou excluir a conta. Ao desconectar, apagamos na hora os dados importados dele (em contas CNPJ, veja a exceção logo abaixo). Se a autorização expirar ou for revogada no banco, esses dados deixam de ser usados no painel e em qualquer cálculo assim que o Control Finance recebe o novo status, ficam só guardados (e entram na cópia que você baixa em Privacidade e dados) e são apagados após 30 dias, como numa desconexão. Para voltar a usar, conecte o banco de novo. Um prazo máximo para o histórico importado (extrato, movimentações de investimento e histórico de posições e de caixinhas) pode ser configurado; o prazo em vigor aparece em Privacidade e dados, no painel.</li>
-        <li>Marcação de reserva e regras de rendimento em aplicações importadas: até você removê-las, desconectar o banco da aplicação ou excluir a conta.</li>
+        <li>Vínculos de investimentos e caixinhas às metas: até você removê-los, desconectar o banco de onde vieram ou excluir a conta.</li>
+        <li>Reserva de emergência: não tem prazo próprio, porque segue as caixinhas que a formam e deixa de incluí-las quando elas são apagadas (desconexão do banco, fim da autorização ou exclusão da conta).</li>
+        <li>Regras de rendimento informadas antes, se houver: até você desconectar o banco da aplicação ou excluir a conta.</li>
         <li>
           Contas CNPJ: funcionários (que só podem ser excluídos depois de desligados), fornecedores, formas de pagamento e
           custos ficam até a empresa excluí-los ou excluir a conta. As marcações de pagamento e os históricos de marcações e
@@ -419,7 +467,7 @@ export default function PoliticaDePrivacidade() {
           impedir a exclusão, basta entrar na conta antes dessa data. Se um aviso não puder ser enviado, a exclusão não
           acontece; se um aviso sair atrasado, a data é adiada para manter a antecedência informada.
         </li>
-        <li>Registros de aceite: enquanto a conta existir; são apagados junto com ela.</li>
+        <li>Registros de aceite, inclusive os de consentimento e revogação do aviso mensal: enquanto a conta existir; são apagados junto com ela.</li>
         <li>Registros de acesso, quando gravados: pelo prazo informado na seção 2, mesmo depois da exclusão da conta.</li>
         <li>Identificador de sessão encerrada: até o horário em que a sessão expiraria (no máximo 8 horas).</li>
         <li>
@@ -459,8 +507,11 @@ export default function PoliticaDePrivacidade() {
         a guardar até o fim do prazo (seção 2).
       </p>
       <p>
-        Nos dois casos, a exclusão do lado da Polp é feita por ela de forma assíncrona; se ela estiver indisponível, o pedido é
-        reenviado automaticamente. A tela informa se o pedido foi aceito ou ficou pendente.
+        Nos dois casos, a exclusão do lado da Polp é feita por ela de forma assíncrona. Se o pedido não puder ser enviado na
+        hora, ele é reenviado automaticamente até a Polp aceitá-lo, inclusive depois que a sua conta for excluída. Ao
+        desconectar um banco, se o pedido não foi aceito na hora, a tela sugere que você também revogue a autorização no
+        aplicativo do banco; na exclusão da conta, a tela não informa a situação do pedido. Em qualquer caso, você pode
+        revogar a autorização diretamente no aplicativo do seu banco, na área de Open Finance.
       </p>
 
       <h2>10. Idade</h2>

@@ -1,14 +1,16 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { getIntegrations, getConnectors, getBankConnections, disconnectIntegration } from "../api/polp.js";
 import { deleteBankAccount, setDefaultBankAccount, clearDefaultBankAccount } from "../api/bankAccounts.js";
-import { isAbortError } from "../api/client.js";
+import { apiPausedFor, isAbortError } from "../api/client.js";
 import { getCurrentUserId } from "../utils/authToken.js";
 import { buildScopes, resolveScope } from "../utils/accountScopes.js";
 import { useAuth } from "./AuthContext.jsx";
 import { BANK_CONNECTIONS_CHANGED } from "../services/polpConnection.js";
+import { hasRefreshFailures } from "../hooks/useRefreshFailure.js";
 
 const AccountContext = createContext(null);
 const ENDED_CONNECTION_STATUSES = new Set(["REVOKED", "EXPIRED", "REJECTED"]);
+const POLL_INTERVAL_MS = 60000;
 
 function storageKey(name) {
   return `${name}:${getCurrentUserId() ?? "anonymous"}`;
@@ -53,6 +55,12 @@ function OwnedAccountProvider({ children }) {
   // Leitura de contas iniciada antes de uma troca da conta padrão terminar pode trazer a padrão
   // antiga; ela é descartada e a confirmação da própria troca vale.
   const defaultWriteSeq = useRef(0);
+  // Último accountsSync visto de cada conexão (null antes da primeira leitura da sessão): a conclusão de uma
+  // conexão vale vinda de qualquer estado, inclusive quando o backfill termina entre duas leituras.
+  const lastAccountsSync = useRef(null);
+  const lastRecoveryAt = useRef(0);
+  const [accountsReadFailed, setAccountsReadFailed] = useState(false);
+  const [connectionsReadFailed, setConnectionsReadFailed] = useState(false);
 
   const setSelectedScope = useCallback((key) => {
     setSelectedScopeKeyState(key);
@@ -69,7 +77,7 @@ function OwnedAccountProvider({ children }) {
     const { signal } = controller;
 
     let inFlight = false;
-    async function refresh() {
+    async function refresh(options) {
       if (signal.aborted || inFlight) return;
       inFlight = true;
       setConnectionsRefreshing(true);
@@ -86,10 +94,14 @@ function OwnedAccountProvider({ children }) {
         if (defaultSeqAtStart === defaultWriteSeq.current) setAccounts(accountsData);
         setConnectors(connectorsData);
         setAccountsStatus("ready");
+        setAccountsReadFailed(false);
+        return true;
       })
       .catch((err) => {
-        if (isAbortError(err) || signal.aborted) return;
-        setAccountsStatus("error");
+        if (isAbortError(err) || signal.aborted) return false;
+        setAccountsStatus((status) => (status === "ready" ? status : "error"));
+        setAccountsReadFailed(true);
+        return false;
       });
       const connectionRead = (async () => {
         const rows = new Map();
@@ -104,19 +116,37 @@ function OwnedAccountProvider({ children }) {
             throw new Error("Invalid connection pagination");
           if (cursor) cursors.add(cursor);
         } while (cursor && !signal.aborted);
-        if (signal.aborted) return;
+        if (signal.aborted) return false;
+        const previous = lastAccountsSync.current;
+        const current = new Map([...rows.values()].map((row) => [row.id, row.accountsSync]));
+        lastAccountsSync.current = current;
+        const finished = previous !== null && [...current].some(([id, sync]) => sync === "done" && previous.get(id) !== "done");
         setKnownConnections([...rows.values()]);
         setConnectionsStatus("ready");
+        setConnectionsReadFailed(false);
+        if (finished) setDataRefreshKey((key) => key + 1);
+        return !finished;
       })().catch((err) => {
-        if (!isAbortError(err) && !signal.aborted) setConnectionsStatus("error");
+        if (isAbortError(err) || signal.aborted) return false;
+        setConnectionsStatus((status) => (status === "ready" ? status : "error"));
+        setConnectionsReadFailed(true);
+        return false;
       });
-      await Promise.allSettled([accountRead, connectionRead]);
+      const [accountsOk, connectionsOk] = await Promise.all([accountRead, connectionRead]);
       inFlight = false;
-      if (!signal.aborted) setConnectionsRefreshing(false);
+      if (signal.aborted) return;
+      setConnectionsRefreshing(false);
+      // Uma atualização silenciosa que falhou numa aba é refeita na leitura seguinte do polling que der certo
+      // (nunca mais de uma vez por intervalo), sem botão nem recarregar a página.
+      if (options?.poll === true && accountsOk && connectionsOk && hasRefreshFailures() && apiPausedFor() === 0
+          && Date.now() - lastRecoveryAt.current >= POLL_INTERVAL_MS) {
+        lastRecoveryAt.current = Date.now();
+        setDataRefreshKey((key) => key + 1);
+      }
     }
     refresh();
-    const visibleRefresh = () => { if (document.visibilityState === "visible") refresh(); };
-    const timer = setInterval(visibleRefresh, 60000);
+    const visibleRefresh = () => { if (document.visibilityState === "visible" && apiPausedFor() === 0) refresh({ poll: true }); };
+    const timer = setInterval(visibleRefresh, POLL_INTERVAL_MS);
     document.addEventListener("visibilitychange", visibleRefresh);
     window.addEventListener(BANK_CONNECTIONS_CHANGED, refresh);
     return () => {
@@ -129,6 +159,13 @@ function OwnedAccountProvider({ children }) {
 
   const bumpDataRefresh = useCallback(() => {
     setAccountsStatus("loading");
+    setConnectionsRefreshing(true);
+    setDataRefreshKey((key) => key + 1);
+  }, []);
+
+  // Mesmos dados, só mais recentes: as abas mantêm o que já mostram até a resposta nova chegar.
+  // bumpDataRefresh fica para quando um banco sai (desconexão, remoção) e nada antigo pode continuar na tela.
+  const refreshData = useCallback(() => {
     setConnectionsRefreshing(true);
     setDataRefreshKey((key) => key + 1);
   }, []);
@@ -202,10 +239,16 @@ function OwnedAccountProvider({ children }) {
       if (connections.length === 0 && connectionsStatus === "error") return "error";
       return connections.some((c) => c.connectionStatus === "AWAITING_AUTHORIZATION") ? "authorizing" : "none";
     }
-    if (authorised.some((c) => c.accountsSync === "syncing")) return "syncing";
     if (authorised.every((c) => c.accountsSync === "failed")) return "failed";
+    if (authorised.some((c) => c.accountsSync === "syncing")) return "syncing";
+    if (authorised.some((c) => c.accountsSync === "delayed")) return "delayed";
+    if (authorised.some((c) => c.accountsSync === "failed")) return "partial_failed";
     return "connected";
   }, [connections, connectionsStatus]);
+  // Independente do estado principal: um banco pode falhar enquanto outro ainda sincroniza.
+  const bankSyncFailed = useMemo(() => connections.some((c) => c.connectionStatus === "AUTHORISED" && c.accountsSync === "failed"), [connections]);
+  const bankSyncDelayed = useMemo(() => connections.some((c) => c.connectionStatus === "AUTHORISED" && c.accountsSync === "delayed"), [connections]);
+  const bankReadFailed = accountsReadFailed || connectionsReadFailed;
   const noBankConnected = connectionsStatus === "ready" && (bankStatus === "none" || bankStatus === "authorizing");
 
   // Toda tela filtra pelo mesmo item que o seletor mostra como ativo. Sem um escopo explícito os
@@ -263,6 +306,9 @@ function OwnedAccountProvider({ children }) {
       connectionsStatus,
       noBankConnected,
       bankStatus,
+      bankSyncFailed,
+      bankSyncDelayed,
+      bankReadFailed,
       connectionsRefreshing,
       effectiveConnectionId,
       effectiveConnectionScope,
@@ -277,6 +323,7 @@ function OwnedAccountProvider({ children }) {
       setSelectedScope,
       dataRefreshKey,
       bumpDataRefresh,
+      refreshData,
       disconnectConnection,
       removeManualAccount,
       defaultAccountId,
@@ -284,7 +331,7 @@ function OwnedAccountProvider({ children }) {
       notice,
       dismissNotice,
     }),
-    [accounts, connections, knownConnections, connectionsStatus, noBankConnected, bankStatus, connectionsRefreshing, effectiveConnectionId, effectiveConnectionScope, connectionScopeGroups, setSelectedConnection, connectors, accountsStatus, scopeGroups, effectiveScope, scopeKey, scopeQuery, setSelectedScope, dataRefreshKey, bumpDataRefresh, disconnectConnection, removeManualAccount, defaultAccountId, changeDefaultAccount, notice, dismissNotice],
+    [accounts, connections, knownConnections, connectionsStatus, noBankConnected, bankStatus, bankSyncFailed, bankSyncDelayed, bankReadFailed, connectionsRefreshing, effectiveConnectionId, effectiveConnectionScope, connectionScopeGroups, setSelectedConnection, connectors, accountsStatus, scopeGroups, effectiveScope, scopeKey, scopeQuery, setSelectedScope, dataRefreshKey, bumpDataRefresh, refreshData, disconnectConnection, removeManualAccount, defaultAccountId, changeDefaultAccount, notice, dismissNotice],
   );
 
   return <AccountContext.Provider value={value}>{children}</AccountContext.Provider>;

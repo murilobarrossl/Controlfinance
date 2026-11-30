@@ -8,6 +8,9 @@ import { isAbortError } from "../../../api/client.js";
 import { useAccount } from "../../../context/AccountContext.jsx";
 import NoBankAccount from "../../../components/dashboard/NoBankAccount/NoBankAccount.jsx";
 import SectionHeading from "../../../components/ui/SectionHeading/SectionHeading.jsx";
+import SkeletonRows from "../../../components/ui/Skeleton/SkeletonRows.jsx";
+import BankSyncStatus from "../../../components/dashboard/BankSyncStatus/BankSyncStatus.jsx";
+import useBankSync from "../../../hooks/useBankSync.js";
 import RangePicker from "../../../components/ui/RangePicker/RangePicker.jsx";
 import Skeleton from "../../../components/ui/Skeleton/Skeleton.jsx";
 import Pager from "../../../components/ui/Pager/Pager.jsx";
@@ -22,6 +25,8 @@ import usePageTitle from "../../../hooks/usePageTitle.js";
 import SummaryMetric from "./SummaryMetric.jsx";
 import { currentMonthStart, formatResult, monthParam, parseMonthParam } from "./cashFormat.js";
 import "./ReceitasDespesas.css";
+import { currentResult, failedRefresh, refreshKeyOf, resultFailed } from "../../../utils/refreshKey.js";
+import useReportRefreshFailure from "../../../hooks/useRefreshFailure.js";
 
 const PAGE_SIZE = 25;
 
@@ -40,9 +45,9 @@ function splitName(name) {
 function MonthMovements({ hidden, month, scopeQuery, scopeKey, refreshKey }) {
   const [page, setPage] = useState({ key: "", value: 1 });
   const [result, setResult] = useState(null);
-  const baseKey = `${scopeKey}|${refreshKey}|${monthParam(month)}`;
+  const baseKey = `${scopeKey}|${monthParam(month)}`;
   const currentPage = page.key === baseKey ? page.value : 1;
-  const key = `${baseKey}|${currentPage}`;
+  const key = refreshKeyOf(`${baseKey}|${currentPage}`, refreshKey);
 
   useEffect(() => {
     // Sem escopo ainda (contas carregando) a consulta viria de todas as contas e piscaria na tela.
@@ -64,12 +69,13 @@ function MonthMovements({ hidden, month, scopeQuery, scopeKey, refreshKey }) {
       .then((data) => setResult({ key, data, error: "" }))
       .catch((err) => {
         if (isAbortError(err) || controller.signal.aborted) return;
-        setResult({ key, data: null, error: err.message || "Não foi possível carregar as movimentações." });
+        setResult((prev) => failedRefresh(prev, { key, data: null, error: err.message || "Não foi possível carregar as movimentações." }));
       });
     return () => controller.abort();
   }, [key, month, scopeQuery, scopeKey, currentPage]);
 
-  const ready = result?.key === key ? result : null;
+  const ready = currentResult(result, key);
+  useReportRefreshFailure(resultFailed(ready));
   const data = ready?.data;
   const totalPages = data ? Math.max(1, Math.ceil(data.totalCount / PAGE_SIZE)) : null;
 
@@ -79,7 +85,7 @@ function MonthMovements({ hidden, month, scopeQuery, scopeKey, refreshKey }) {
       {ready?.error ? (
         <p className="receitas-despesas__error">{ready.error}</p>
       ) : !data ? (
-        <Skeleton width="100%" height="14rem" />
+        <SkeletonRows count={5} />
       ) : data.items.length === 0 ? (
         <p className="receitas-despesas__hint">Nenhuma movimentação neste mês.</p>
       ) : (
@@ -126,10 +132,11 @@ export default function CashMonth() {
   const label = month ? formatMonthLong(month) : "";
   usePageTitle(label ? `Fluxo de Caixa · ${label}` : "Fluxo de Caixa");
   const { scopeKey, scopeQuery, dataRefreshKey, accountsStatus } = useAccount();
+  const { awaiting } = useBankSync();
   const [result, setResult] = useState(null);
 
   const valid = month && month <= lastMonth;
-  const key = valid ? `${scopeKey}|${dataRefreshKey}|${monthParam(month)}` : "";
+  const key = valid ? refreshKeyOf(`${scopeKey}|${monthParam(month)}`, dataRefreshKey) : "";
 
   useEffect(() => {
     if (!valid || accountsStatus !== "ready" || !scopeKey) return;
@@ -144,16 +151,18 @@ export default function CashMonth() {
       .then(([now, before, compared]) => setResult({ key, now, before, compared: compared ?? now, error: "" }))
       .catch((err) => {
         if (signal.aborted || isAbortError(err)) return;
-        setResult({ key, now: null, before: null, error: err.message || "Não foi possível carregar o mês." });
+        setResult((prev) => failedRefresh(prev, { key, now: null, before: null, error: err.message || "Não foi possível carregar o mês." }));
       });
     return () => controller.abort();
   }, [valid, key, month, scopeKey, scopeQuery, accountsStatus]);
 
+  useReportRefreshFailure(resultFailed(currentResult(result, key)));
+
   if (!valid) return <Navigate to="/dashboard/fluxo-de-caixa" replace />;
   if (accountsStatus === "error") return <p className="receitas-despesas__error">Não foi possível carregar as contas.</p>;
-  if (accountsStatus === "ready" && !scopeKey) return <NoBankAccount title="Fluxo de Caixa" subject="cashflow" />;
+  if (accountsStatus === "ready" && !scopeKey && !awaiting) return <NoBankAccount title="Fluxo de Caixa" subject="cashflow" />;
 
-  const ready = result?.key === key ? result : null;
+  const ready = currentResult(result, key);
   const now = ready?.now;
   const before = ready?.before;
   const compared = ready?.compared;
@@ -176,7 +185,7 @@ export default function CashMonth() {
       <Link to="/dashboard/fluxo-de-caixa" state={phone ? { cashView: "Análise", cashAnalysis: origin?.cashAnalysis } : undefined} className="cash-month__back">‹ Fluxo de caixa</Link>
 
       <header className="receitas-despesas__header">
-        <SectionHeading title={label} level={1} />
+        <SectionHeading title={label} level={1} status={<BankSyncStatus />} />
         <RangePicker label={label} onPrev={() => goTo(-1)} onNext={() => goTo(1)} nextDisabled={month >= lastMonth} />
       </header>
 

@@ -100,7 +100,7 @@ public class AuthService : IAuthService
             new ConsentRecord { UserId = user.Id, Kind = ConsentKinds.AdultDeclaration, Version = LegalDocuments.TermsVersion });
         await _db.SaveChangesAsync();
 
-        await _rateLimit.SucceededAsync(_db, attempt);
+        await _rateLimit.RegistrationSucceededAsync(_db, attempt);
         var token = _tokenService.GenerateToken(user);
 
         return (true, string.Empty, RegisterError.None, new AuthResult(user, token));
@@ -108,21 +108,26 @@ public class AuthService : IAuthService
 
     public async Task<(bool Success, string Error, AuthResult? Data, TimeSpan? LockedFor)> LoginAsync(LoginRequestDto dto, string ipAddress)
     {
-        var identifier = dto.Identifier.Trim();
+        var login = RateLimitService.ParseLoginIdentifier(dto.Identifier);
         const string genericError = "Credenciais inválidas.";
 
         // Rate limiting por identificador E por IP: só por identificador permitiria testar
         // senha em várias contas diferentes do mesmo IP sem nunca travar. Bloqueado, nem roda o
         // BCrypt: a senha certa também é recusada até a janela passar.
-        var attempt = await _rateLimit.BeginAsync(_db, identifier, ipAddress, "login");
+        var attempt = await _rateLimit.BeginLoginAsync(_db, login, ipAddress);
         var blocked = attempt.LockedFor is not null;
 
-        var cleanIdentifierDocument = CleanDocument(identifier);
-        var identifierHashCandidates = _encryption.ComputeLookupHashCandidates(cleanIdentifierDocument);
-        var user = await _db.Users
-            .FirstOrDefaultAsync(u =>
-                u.Email == identifier.ToLower() ||
-                identifierHashCandidates.Contains(u.DocumentHash));
+        // E-mail só pelo e-mail e documento só pelo hash: um e-mail cadastrado com os dígitos do CPF de outra
+        // pessoa não pode ser achado pelo login por CPF, e vice-versa.
+        var identifierHashCandidates = login.Kind == RateLimitService.LoginIdentifierKind.Document
+            ? _encryption.ComputeLookupHashCandidates(login.Value)
+            : Array.Empty<string>();
+        var user = login.Kind switch
+        {
+            RateLimitService.LoginIdentifierKind.Email => await _db.Users.FirstOrDefaultAsync(u => u.Email == login.Value),
+            RateLimitService.LoginIdentifierKind.Document => await _db.Users.FirstOrDefaultAsync(u => identifierHashCandidates.Contains(u.DocumentHash)),
+            _ => null,
+        };
 
         // Roda o BCrypt mesmo quando o usuário não existe (contra o hash dummy), e usa a
         // mesma mensagem de erro em todos os casos: senão dá pra descobrir se um e-mail/CPF
@@ -140,8 +145,8 @@ public class AuthService : IAuthService
         // Login por CPF/CNPJ é um dos dois momentos em que o documento passa pela aplicação:
         // aproveita pra regravar o hash com a chave de busca ativa (rotação gradual, já que o
         // documento não é guardado e não dá pra recalcular em lote).
-        if (identifierHashCandidates.Contains(user.DocumentHash) && !_encryption.IsActiveLookupHash(user.DocumentHash))
-            user.DocumentHash = _encryption.ComputeLookupHash(cleanIdentifierDocument);
+        if (login.Kind == RateLimitService.LoginIdentifierKind.Document && !_encryption.IsActiveLookupHash(user.DocumentHash))
+            user.DocumentHash = _encryption.ComputeLookupHash(login.Value);
 
         // Login sem fuso (Swagger, cliente de API) ou com fuso inválido não derruba o que já
         // estava gravado para o padrão.

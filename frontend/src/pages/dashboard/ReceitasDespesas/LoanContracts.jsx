@@ -3,6 +3,9 @@ import { Link } from "react-router";
 import { getLoanContracts } from "../../../api/loans.js";
 import { isAbortError } from "../../../api/client.js";
 import { useAccount } from "../../../context/AccountContext.jsx";
+import useBankSync from "../../../hooks/useBankSync.js";
+import useReportRefreshFailure from "../../../hooks/useRefreshFailure.js";
+import SkeletonRows from "../../../components/ui/Skeleton/SkeletonRows.jsx";
 import { formatCurrency, formatDate } from "../../../utils/financeMath.js";
 import { isoToBr } from "../../../utils/dates.js";
 
@@ -91,6 +94,7 @@ function LoanContract({ contract }) {
 
 export default function LoanContracts() {
   const { dataRefreshKey } = useAccount();
+  const { syncing, delayed } = useBankSync();
   const [data, setData] = useState(null);
 
   // Recarrega junto com o resto da tela quando um sync traz dados novos.
@@ -99,10 +103,12 @@ export default function LoanContracts() {
     getLoanContracts({ signal: controller.signal })
       .then(setData)
       .catch((err) => {
-        if (!isAbortError(err) && !controller.signal.aborted) setData({ failed: true });
+        if (!isAbortError(err) && !controller.signal.aborted)
+          setData((prev) => (prev && !prev.failed ? { ...prev, refreshError: true } : { failed: true }));
       });
     return () => controller.abort();
   }, [dataRefreshKey]);
+  useReportRefreshFailure(Boolean(data?.failed || data?.refreshError));
 
   if (!data) return null;
   // Falha não é "sem empréstimos": a seção aparece com o erro.
@@ -137,8 +143,10 @@ export default function LoanContracts() {
             <LoanContract key={c.id} contract={c} />
           ))}
         </ul>
+      ) : syncing ? (
+        <SkeletonRows count={2} avatar={false} />
       ) : (
-        data.authorizedConnections > 0 && <p className="rd-loans__note">Nenhum contrato informado pelo banco.</p>
+        !delayed && data.authorizedConnections > 0 && <p className="rd-loans__note">Nenhum contrato informado pelo banco.</p>
       )}
 
       {data.connectionsWithoutAuthorization > 0 && (

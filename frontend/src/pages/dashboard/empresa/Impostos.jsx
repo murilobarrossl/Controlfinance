@@ -7,6 +7,10 @@ import { isAbortError } from "../../../api/client.js";
 import { useAccount } from "../../../context/AccountContext.jsx";
 import NoBankAccount from "../../../components/dashboard/NoBankAccount/NoBankAccount.jsx";
 import SectionHeading from "../../../components/ui/SectionHeading/SectionHeading.jsx";
+import BankSyncStatus from "../../../components/dashboard/BankSyncStatus/BankSyncStatus.jsx";
+import useBankSync from "../../../hooks/useBankSync.js";
+import { currentResult, failedRefresh, refreshKeyOf, resultFailed } from "../../../utils/refreshKey.js";
+import useReportRefreshFailure from "../../../hooks/useRefreshFailure.js";
 import RangePicker from "../../../components/ui/RangePicker/RangePicker.jsx";
 import Skeleton from "../../../components/ui/Skeleton/Skeleton.jsx";
 import { transactionTone } from "../../../utils/financialTone.js";
@@ -100,6 +104,7 @@ export default function Impostos() {
     return parsed && parsed <= lastMonth ? parsed : lastMonth;
   }, [params, lastMonth]);
   const { scopeKey, scopeQuery, dataRefreshKey, accountsStatus } = useAccount();
+  const { awaiting } = useBankSync();
   const phone = usePhoneLayout();
   const [view, setView] = useState("Pagamentos");
   const paymentHeading = useRef(null);
@@ -114,7 +119,7 @@ export default function Impostos() {
 
   const year = month.getUTCFullYear();
   const monthNumber = month.getUTCMonth() + 1;
-  const key = `${scopeKey}|${dataRefreshKey}|${monthParam(month)}`;
+  const key = refreshKeyOf(`${scopeKey}|${monthParam(month)}`, dataRefreshKey);
 
   useEffect(() => {
     if (accountsStatus !== "ready" || !scopeKey) return;
@@ -123,13 +128,15 @@ export default function Impostos() {
       .then((data) => setResult({ key, data, error: "" }))
       .catch((err) => {
         if (controller.signal.aborted || isAbortError(err)) return;
-        setResult({ key, data: null, error: err.message || "Não foi possível carregar os impostos." });
+        setResult((prev) => failedRefresh(prev, { key, data: null, error: err.message || "Não foi possível carregar os impostos." }));
       });
     return () => controller.abort();
   }, [key, year, monthNumber, scopeKey, scopeQuery, accountsStatus]);
 
+  useReportRefreshFailure(resultFailed(currentResult(result, key)));
+
   if (accountsStatus === "error") return <p className="receitas-despesas__error">Não foi possível carregar as contas.</p>;
-  if (accountsStatus === "ready" && !scopeKey) return <NoBankAccount title="Impostos" subject="taxes" />;
+  if (accountsStatus === "ready" && !scopeKey && !awaiting) return <NoBankAccount title="Impostos" subject="taxes" />;
 
   const goTo = (date) => setParams(monthParam(date) === monthParam(lastMonth) ? {} : { mes: monthParam(date) });
   const shift = (months) => goTo(new Date(Date.UTC(year, monthNumber - 1 + months, 1)));
@@ -138,7 +145,7 @@ export default function Impostos() {
     goTo(target > lastMonth ? lastMonth : target);
   };
 
-  const ready = result?.key === key ? result : null;
+  const ready = currentResult(result, key);
   const data = ready?.data;
   const label = formatMonthLong(month);
   const yearCount = data?.months?.reduce((sum, m) => sum + m.count, 0) ?? 0;
@@ -147,7 +154,7 @@ export default function Impostos() {
   return (
     <div className="receitas-despesas taxes">
       <header className="receitas-despesas__header">
-        <SectionHeading title="Impostos" level={1} />
+        <SectionHeading title="Impostos" level={1} status={<BankSyncStatus />} />
         <RangePicker label={label} onPrev={() => shift(-1)} onNext={() => shift(1)} nextDisabled={month >= lastMonth} />
       </header>
 

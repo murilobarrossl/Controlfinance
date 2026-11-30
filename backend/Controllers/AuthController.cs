@@ -116,6 +116,7 @@ public class AuthController : ApiControllerBase
     /// POST /api/auth/logout
     [Authorize]
     [HttpPost("logout")]
+    [RateLimitBand(RateLimitBand.Priority)]
     public async Task<IActionResult> Logout()
     {
         var jti = User.FindFirstValue(JwtRegisteredClaimNames.Jti);
@@ -138,6 +139,7 @@ public class AuthController : ApiControllerBase
     /// POST /api/auth/logout-all
     [Authorize]
     [HttpPost("logout-all")]
+    [RateLimitBand(RateLimitBand.Priority)]
     public async Task<IActionResult> LogoutAll(CancellationToken ct)
     {
         await _db.Users

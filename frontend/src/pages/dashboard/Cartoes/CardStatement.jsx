@@ -3,6 +3,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { getTransactionsReport } from "../../../api/transactions.js";
 import { isAbortError } from "../../../api/client.js";
+import { useAccount } from "../../../context/AccountContext.jsx";
+import useReportRefreshFailure from "../../../hooks/useRefreshFailure.js";
+import { currentResult, failedRefresh, refreshKeyOf, resultFailed } from "../../../utils/refreshKey.js";
 import BankLogo from "../../../components/ui/BankLogo/BankLogo.jsx";
 import CardTransactionRow from "./CardTransactionRow.jsx";
 import RangePicker from "../../../components/ui/RangePicker/RangePicker.jsx";
@@ -75,6 +78,7 @@ function StatementPager({ page, totalPages, totalCount, loading, onPage }) {
 export default function CardStatement({ card, getBrand, hidden = false }) {
   const location = useLocation();
   const navigate = useNavigate();
+  const { dataRefreshKey } = useAccount();
   const saved = location.state?.cardStatement;
   const [monthOffset, setMonthOffset] = useState(() => saved?.cardId === card.id ? saved.monthOffset : 0);
   const [page, setPage] = useState(() => saved?.cardId === card.id ? saved.page : 1);
@@ -89,8 +93,10 @@ export default function CardStatement({ card, getBrand, hidden = false }) {
   const year = month.getUTCFullYear();
   const monthNumber = month.getUTCMonth() + 1;
   const filterKey = `${card.id}|${year}-${monthNumber}`;
-  const requestKey = `${filterKey}|${page}`;
-  const loading = result?.key !== requestKey;
+  const requestKey = refreshKeyOf(`${filterKey}|${page}`, dataRefreshKey);
+  const shown = currentResult(result, requestKey);
+  const loading = !shown;
+  useReportRefreshFailure(resultFailed(shown));
 
   useEffect(() => {
     const controller = new AbortController();
@@ -118,14 +124,14 @@ export default function CardStatement({ card, getBrand, hidden = false }) {
       })
       .catch((err) => {
         if (signal.aborted || isAbortError(err)) return;
-        setResult({ key: requestKey, report: null, error: err.message || "Não foi possível carregar o extrato." });
+        setResult((prev) => failedRefresh(prev, { key: requestKey, report: null, error: err.message || "Não foi possível carregar o extrato." }));
       });
 
     return () => controller.abort();
   }, [card.id, year, monthNumber, page, requestKey, filterKey]);
 
-  const report = result?.key === requestKey ? result.report : null;
-  const error = result?.key === requestKey ? result.error : "";
+  const report = shown?.report ?? null;
+  const error = shown?.error ?? "";
   const days = useMemo(() => groupByDay(report?.items ?? []), [report]);
   const summary = filterSummary?.key === filterKey ? filterSummary : null;
   const totalPages = summary ? Math.max(1, Math.ceil(summary.totalCount / PAGE_SIZE)) : 1;

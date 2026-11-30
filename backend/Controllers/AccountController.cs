@@ -41,6 +41,7 @@ public class AccountController(
     /// GET /api/account/export
     [HttpGet("export")]
     [EnableRateLimiting(UserOperationRateLimit.Export)]
+    [RateLimitBand(RateLimitBand.Heavy)]
     public async Task<IActionResult> Export(CancellationToken ct)
     {
         var user = await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == UserId, ct);
@@ -65,6 +66,18 @@ public class AccountController(
                 lembretesDeVencimento = user.DueRemindersEnabled,
                 avisoMensal = user.MonthlySummaryEnabled,
                 fusoHorario = user.TimeZone,
+                // Coleta de celular e endereço desativada em 30/11/2026: só exporta o que tiver sido guardado antes.
+                celular = user.Phone,
+                endereco = user.AddressPostalCode is null ? null : new
+                {
+                    cep = user.AddressPostalCode,
+                    logradouro = user.AddressStreet,
+                    numero = user.AddressNumber,
+                    complemento = user.AddressComplement,
+                    bairro = user.AddressDistrict,
+                    cidade = user.AddressCity,
+                    uf = user.AddressState,
+                },
                 ultimaAtividadeEm = user.LastActivityAt,
                 exclusaoPorInatividadePrevistaPara = user.InactivityNoticeEpoch == user.LastActivityAt ? user.InactivityDeletionAt : null,
             },
@@ -303,12 +316,33 @@ public class AccountController(
     [HttpPut("notifications")]
     public async Task<IActionResult> UpdateNotifications([FromBody] NotificationPreferencesDto dto, CancellationToken ct)
     {
+        // O aviso mensal tem o consentimento como base legal (art. 7º, I) e o ônus da prova é do controlador
+        // (art. 8º, § 2º): cada mudança dele grava, na mesma transação e com a linha do usuário travada, um
+        // consentimento ou uma revogação. Sem mudança não há registro, nem com requisições simultâneas.
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await DefaultBankAccounts.LockUserAsync(db, UserId, ct);
+
         var user = await db.Users.FirstOrDefaultAsync(u => u.Id == UserId, ct);
         if (user is null) return NotFound();
+
+        if (dto.MonthlySummaryEnabled != user.MonthlySummaryEnabled)
+        {
+            if (dto.MonthlySummaryEnabled && dto.MonthlySummaryConsentVersion != LegalDocuments.MonthlySummaryConsentVersion)
+                return BadRequest(new { message = "O texto do aviso mensal foi atualizado. Recarregue a página e confirme novamente." });
+
+            db.ConsentRecords.Add(new Models.ConsentRecord
+            {
+                UserId = UserId,
+                Kind = dto.MonthlySummaryEnabled ? Models.ConsentKinds.SpecificConsent : Models.ConsentKinds.ConsentWithdrawal,
+                Version = LegalDocuments.MonthlySummaryConsentVersion,
+                Reference = Models.ConsentPurposes.MonthlySummaryEmail,
+            });
+        }
 
         user.DueRemindersEnabled = dto.DueRemindersEnabled;
         user.MonthlySummaryEnabled = dto.MonthlySummaryEnabled;
         await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
 
         return Ok(AuthService.ToUserInfo(user));
     }
@@ -353,6 +387,7 @@ public class AccountController(
     /// </summary>
     /// POST /api/account/deletion
     [HttpPost("deletion")]
+    [RateLimitBand(RateLimitBand.Priority)]
     public async Task<IActionResult> DeleteAccount([FromBody] ConfirmPasswordDto dto, CancellationToken ct)
     {
         var ipAddress = HttpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";

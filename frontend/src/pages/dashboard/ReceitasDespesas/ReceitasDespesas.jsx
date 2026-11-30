@@ -11,6 +11,10 @@ import { isBusinessHolder } from "../../../utils/holder.js";
 import { useAccount } from "../../../context/AccountContext.jsx";
 import NoBankAccount from "../../../components/dashboard/NoBankAccount/NoBankAccount.jsx";
 import SectionHeading from "../../../components/ui/SectionHeading/SectionHeading.jsx";
+import BankSyncStatus from "../../../components/dashboard/BankSyncStatus/BankSyncStatus.jsx";
+import useBankSync from "../../../hooks/useBankSync.js";
+import { currentResult, failedRefresh, refreshKeyOf, resultFailed } from "../../../utils/refreshKey.js";
+import useReportRefreshFailure from "../../../hooks/useRefreshFailure.js";
 import RangePicker from "../../../components/ui/RangePicker/RangePicker.jsx";
 import MonthNavigator from "../../../components/ui/MonthNavigator/MonthNavigator.jsx";
 import useMonthPeriod, { periodParams } from "../../../hooks/useMonthPeriod.js";
@@ -47,6 +51,7 @@ export default function ReceitasDespesas() {
   const view = options.includes(savedView) ? savedView : options[0];
   usePageTitle(business ? "Fluxo de Caixa" : "Receitas e despesas");
   const { scopeKey, scopeQuery, dataRefreshKey, accountsStatus } = useAccount();
+  const { awaiting } = useBankSync();
   const [aggregateResult, setAggregateResult] = useState(null);
   const [offset, setOffset] = useState(0);
   const [expandedIncome, setExpandedIncome] = useState(() => new Set());
@@ -60,9 +65,10 @@ export default function ReceitasDespesas() {
     if (business) return PERIODS.day.previous(offset);
     return period.annual ? compareYear(period.date.getUTCFullYear()) : compareMonth(period.date);
   }, [business, offset, period.annual, period.date]);
-  const aggregateKey = `${scopeKey}|${dataRefreshKey}|${current.range.from}|${current.range.to}`;
+  const aggregateKey = refreshKeyOf(`${scopeKey}|${current.range.from}|${current.range.to}`, dataRefreshKey);
+  const shownAggregates = useMemo(() => currentResult(aggregateResult, aggregateKey), [aggregateResult, aggregateKey]);
 
-  const loading = accountsStatus !== "ready" || aggregateResult?.key !== aggregateKey;
+  const loading = accountsStatus !== "ready" || !shownAggregates;
 
   function changePeriod(key, mode) {
     const next = periodParams(params, key, mode);
@@ -88,25 +94,26 @@ export default function ReceitasDespesas() {
       })
       .catch((err) => {
         if (signal.aborted || isAbortError(err)) return;
-        setAggregateResult({
+        setAggregateResult((prev) => failedRefresh(prev, {
           key: aggregateKey,
           current: null,
           compared: null,
           previous: null,
           error: err.message || "Não foi possível carregar as transações.",
-        });
+        }));
       });
 
     return () => controller.abort();
   }, [scopeKey, scopeQuery, accountsStatus, current, comparison, aggregateKey]);
 
-  const totals = aggregateResult?.key === aggregateKey ? aggregateResult.current : null;
-  const previous = aggregateResult?.key === aggregateKey ? aggregateResult.previous : null;
-  const compared = aggregateResult?.key === aggregateKey ? aggregateResult.compared : null;
+  const totals = shownAggregates?.current ?? null;
+  const previous = shownAggregates?.previous ?? null;
+  const compared = shownAggregates?.compared ?? null;
   const error =
     accountsStatus === "error"
       ? "Não foi possível carregar as contas."
-      : (aggregateResult?.key === aggregateKey && aggregateResult.error) || "";
+      : shownAggregates?.error || "";
+  useReportRefreshFailure(resultFailed(shownAggregates));
 
   const totalIncome = totals?.totalIncome;
   const totalExpense = totals?.totalExpense;
@@ -138,7 +145,7 @@ export default function ReceitasDespesas() {
 
   const heading = (
     <header className="receitas-despesas__header">
-      <SectionHeading title={business ? "Fluxo de Caixa" : "Receitas e despesas"} level={1} />
+      <SectionHeading title={business ? "Fluxo de Caixa" : "Receitas e despesas"} level={1} status={<BankSyncStatus />} />
       <div className="receitas-despesas__controls">
         {business ? (
           <RangePicker
@@ -159,7 +166,7 @@ export default function ReceitasDespesas() {
       <p className="receitas-despesas__error" role="alert">{error}</p>
     </div>
   );
-  if (accountsStatus === "ready" && !scopeKey)
+  if (accountsStatus === "ready" && !scopeKey && !awaiting)
     return <NoBankAccount title={business ? "Fluxo de Caixa" : "Receitas e despesas"} subject={business ? "cashflow" : "movements"} />;
 
   const leftover = roundMoney(totalIncome - totalExpense);

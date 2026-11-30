@@ -17,37 +17,26 @@ public static class DefaultBankAccounts
             await db.Database.ExecuteSqlAsync($"SELECT 1 FROM \"Users\" WHERE \"Id\" = {userId} FOR NO KEY UPDATE", ct);
     }
 
-    // Depois de existir uma conta padrão, nenhuma conexão volta a ser candidata, nem se a padrão
-    // for desconectada depois.
-    public static Task ClearPendingAsync(AppDbContext db, Guid userId, CancellationToken ct) =>
-        db.PolpIntegrations.Where(p => p.UserId == userId && p.AutoDefaultPending)
-            .ExecuteUpdateAsync(s => s.SetProperty(p => p.AutoDefaultPending, false), ct);
+    // Só vale como padrão a marca numa conta ativa de conexão AUTHORISED, o mesmo critério de
+    // GET /polp/integrations: marca restante em conta de autorização encerrada não bloqueia a escolha.
+    public static Task<bool> HasEffectiveDefaultAsync(AppDbContext db, Guid userId, CancellationToken ct) =>
+        db.BankAccounts.AnyAsync(b => b.UserId == userId && b.IsDefault && b.IsActive
+            && db.PolpIntegrations.Any(p => p.UserId == userId && p.PolpIntegrationId == b.PolpIntegrationId && p.Status == "AUTHORISED"), ct);
 
-    // A marca AutoDefaultPending só sai quando a empresa passa a ter conta padrão: se esta
-    // tentativa falhar ou a conta elegível ainda não tiver chegado, o próximo sync da mesma
-    // conexão tenta de novo. Com dois bancos iniciados juntos, vence o primeiro que tiver conta
-    // elegível sob a trava; o outro encontra a padrão e só limpa a marca.
-    public static async Task AssignPendingAsync(AppDbContext db, Guid userId, Guid localIntegrationId, CancellationToken ct)
+    // Sem padrão válida (nunca definida, desconectada ou de autorização encerrada), o sync escolhe entre
+    // as contas de todas as conexões AUTHORISED, então o resultado não depende de qual banco sincronizou.
+    // Uma padrão válida nunca é trocada aqui. A leitura fora da trava evita a transação no caso comum.
+    public static async Task AssignIfMissingAsync(AppDbContext db, Guid userId, CancellationToken ct)
     {
+        if (await HasEffectiveDefaultAsync(db, userId, ct)) return;
+
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         await LockUserAsync(db, userId, ct);
-
-        var integration = await db.PolpIntegrations.AsNoTracking()
-            .Where(p => p.Id == localIntegrationId && p.UserId == userId && p.AutoDefaultPending)
-            .Select(p => new { p.PolpIntegrationId, p.Status })
-            .FirstOrDefaultAsync(ct);
-        if (integration is null) return;
-
-        if (await db.BankAccounts.AnyAsync(b => b.UserId == userId && b.IsDefault, ct))
-        {
-            await ClearPendingAsync(db, userId, ct);
-            await tx.CommitAsync(ct);
-            return;
-        }
-        if (integration.Status != "AUTHORISED") return;
+        if (await HasEffectiveDefaultAsync(db, userId, ct)) return;
 
         var candidates = await db.BankAccounts.AsNoTracking()
-            .Where(b => b.UserId == userId && b.IsActive && b.PolpIntegrationId == integration.PolpIntegrationId && b.PolpAccountId != null)
+            .Where(b => b.UserId == userId && b.IsActive && b.PolpAccountId != null
+                && db.PolpIntegrations.Any(p => p.UserId == userId && p.PolpIntegrationId == b.PolpIntegrationId && p.Status == "AUTHORISED"))
             .Select(b => new { b.Id, b.PolpAccountType, b.PolpAccountSubtype, b.CreatedAt })
             .ToListAsync(ct);
         var chosen = candidates
@@ -58,9 +47,10 @@ public static class DefaultBankAccounts
             .FirstOrDefault();
         if (chosen is null) return;
 
+        await db.BankAccounts.Where(b => b.UserId == userId && b.IsDefault && b.Id != chosen.Id)
+            .ExecuteUpdateAsync(s => s.SetProperty(b => b.IsDefault, false), ct);
         await db.BankAccounts.Where(b => b.Id == chosen.Id && b.UserId == userId)
             .ExecuteUpdateAsync(s => s.SetProperty(b => b.IsDefault, true), ct);
-        await ClearPendingAsync(db, userId, ct);
         await tx.CommitAsync(ct);
     }
 }

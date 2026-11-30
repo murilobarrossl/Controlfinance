@@ -7,6 +7,10 @@ import { getRecentTransactions } from "../../../api/transactions.js";
 import { useAccount } from "../../../context/AccountContext.jsx";
 import DashboardPanel from "../../../components/dashboard/DashboardPanel/DashboardPanel.jsx";
 import Skeleton from "../../../components/ui/Skeleton/Skeleton.jsx";
+import SkeletonRows from "../../../components/ui/Skeleton/SkeletonRows.jsx";
+import useBankSync from "../../../hooks/useBankSync.js";
+import { currentResult, failedRefresh, refreshKeyOf, resultFailed } from "../../../utils/refreshKey.js";
+import useReportRefreshFailure from "../../../hooks/useRefreshFailure.js";
 import MerchantLogo from "../../../components/ui/MerchantLogo/MerchantLogo.jsx";
 import RecurringLogo from "../empresa/RecurringLogo.jsx";
 import { activityLabel } from "../empresa/recurringExpenseLabels.js";
@@ -18,31 +22,34 @@ import "./DashboardSummaries.css";
 
 const recent = (bankAccountId, options) => getRecentTransactions({ bankAccountId, limit: 5 }, options);
 
-function Summary({ title, link, action, load, scope, refresh, hidden, className, children }) {
+function Summary({ title, link, action, load, scope, refresh, hidden, className, pending, rows = true, children }) {
   const [result, setResult] = useState(null);
-  const key = JSON.stringify([scope, refresh]);
+  const key = refreshKeyOf(JSON.stringify(scope ?? null), refresh);
   useEffect(() => {
+    if (pending) return undefined;
     const controller = new AbortController();
     const { signal } = controller;
     load(scope, { signal }).then((data) => {
       if (!signal.aborted) setResult({ key, data });
     }).catch((error) => {
-      if (!signal.aborted) setResult({ key, error: error.message || "Não foi possível carregar o resumo." });
+      if (!signal.aborted) setResult((prev) => failedRefresh(prev, { key, error: error.message || "Não foi possível carregar o resumo." }));
     });
     return () => controller.abort();
-  }, [key, scope, load]);
-  const content = result?.key !== key ? <Skeleton width="100%" height="7rem" />
+  }, [key, scope, load, pending]);
+  useReportRefreshFailure(!pending && resultFailed(currentResult(result, key)));
+  const content = pending || !currentResult(result, key) ? (rows ? <SkeletonRows count={3} /> : <Skeleton width="100%" height="7rem" />)
     : result.error ? <p className="dashboard-home__error" role="alert">{result.error}</p> : children(result.data);
   const actionLink = link && <Link className="dh-mini__link" to={link}>{action}</Link>;
   return <DashboardPanel className={className} hidden={hidden} title={title} action={actionLink}>{content}</DashboardPanel>;
 }
 
-export default function DashboardSummaries({ personal, hidden }) {
+export default function DashboardSummaries({ personal, hidden, pending = false }) {
   const phone = usePhoneLayout();
   const { scopeQuery, effectiveConnectionId, dataRefreshKey } = useAccount();
+  const { awaiting } = useBankSync();
   const related = (
     <div hidden={hidden} className={personal ? "dashboard-home__grid" : undefined}>
-      <Summary title="Despesas recorrentes" link="/dashboard/despesas-recorrentes" action="Ver todas"
+      <Summary title="Despesas recorrentes" link="/dashboard/despesas-recorrentes" action="Ver todas" pending={pending}
         load={getUpcomingRecurring} scope={scopeQuery.bankAccountId} refresh={dataRefreshKey}>
         {(items) => !items.length ? <p className="dashboard-home__hint">Nenhuma próxima cobrança estimada.</p> :
           <ul className="dh-mini__list">{items.map((item) => <li key={item.id} className="dh-mini__row">
@@ -52,14 +59,14 @@ export default function DashboardSummaries({ personal, hidden }) {
           </li>)}</ul>}
       </Summary>
       {personal && <Summary title="Investimentos" link="/dashboard/investimentos" action="Ver investimentos"
-        load={getInvestmentDashboard} scope={effectiveConnectionId} refresh={dataRefreshKey}>
+        pending={pending && !awaiting} rows={false} load={getInvestmentDashboard} scope={effectiveConnectionId} refresh={dataRefreshKey}>
         {(data) => <InvestmentSummary data={data} />}
       </Summary>}
     </div>
   );
   const recentTransactions = (
     <Summary className="dashboard-home__recent" hidden={hidden} title={phone ? "Movimentações recentes" : "Relatórios"}
-      link={phone ? "/dashboard/relatorios" : undefined} action="Ver relatórios"
+      link={phone ? "/dashboard/relatorios" : undefined} action="Ver relatórios" pending={pending}
       load={recent} scope={scopeQuery.bankAccountId} refresh={dataRefreshKey}>
       {(items) => !items.length ? <p className="dashboard-home__hint">Nenhum lançamento nesta seleção.</p> :
         <ul className="dh-mini__list">{items.map((t) => <li key={t.id}>

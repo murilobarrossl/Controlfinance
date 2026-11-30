@@ -3,11 +3,14 @@ import { ViewSelector } from "../../../components/ui/MobileViews/MobileViews.jsx
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router";
 import Skeleton from "../../../components/ui/Skeleton/Skeleton.jsx";
+import SkeletonRows from "../../../components/ui/Skeleton/SkeletonRows.jsx";
 import Button from "../../../components/ui/Button/Button.jsx";
 import SectionHeading from "../../../components/ui/SectionHeading/SectionHeading.jsx";
+import BankSyncStatus from "../../../components/dashboard/BankSyncStatus/BankSyncStatus.jsx";
+import useBankSync from "../../../hooks/useBankSync.js";
 import { InstitutionLogo, InvestmentIcon } from "./InvestmentMarks.jsx";
 import NoBankAccount from "../../../components/dashboard/NoBankAccount/NoBankAccount.jsx";
-import { ChevronDownIcon, InfoIcon, CloseIcon } from "../../../components/ui/icons/FeatureIcons.jsx";
+import { ChevronDownIcon } from "../../../components/ui/icons/FeatureIcons.jsx";
 import { useAccount } from "../../../context/AccountContext.jsx";
 import { useAuth } from "../../../context/AuthContext.jsx";
 import { formatExact, formatMoney, investmentPath, MODALITIES, normalizeInvestment } from "../../../utils/importedInvestments.js";
@@ -32,13 +35,13 @@ function Amounts({ item }) {
 }
 const MANUAL_REFRESH_INTERVAL_MS = 30000;
 const REFRESH_FEEDBACK_MS = 4000;
-const PENDING_STATES = new Set(["checking", "awaiting_sync", "sync_delayed", "pending_authorization"]);
-const dismissedKey = (owner) => `investmentsSyncNoteDismissed:${owner}`;
-function readDismissed(owner) {
-  try {
-    const ids = JSON.parse(localStorage.getItem(dismissedKey(owner)) ?? "[]");
-    return Array.isArray(ids) ? ids : [];
-  } catch { return []; }
+function investmentSyncState(connections) {
+  const states = new Set(connections.flatMap((c) => [c.status, c.reservedStatus]));
+  return states.has("sync_delayed") ? "delayed"
+    : states.has("pending_authorization") ? "authorization"
+    : states.has("awaiting_sync") ? "syncing"
+    : states.has("checking") ? "checking"
+    : null;
 }
 const listStateKey = (owner) => `investmentsListState:${owner}`;
 function readListState(owner, scope) {
@@ -75,7 +78,8 @@ export default function Investimentos() {
   usePageTitle("Investimentos");
   const owner = useAuth()?.user?.id;
   const { accounts, connections: rawConnections, connectors, connectionsStatus, connectionsRefreshing,
-    effectiveConnectionId, dataRefreshKey, bumpDataRefresh } = useAccount();
+    effectiveConnectionId, dataRefreshKey, refreshData } = useAccount();
+  const { syncing } = useBankSync();
   const allConnections = useMemo(() => rawConnections.map((connection) => ({ ...connection,
     institutionLogoUrl: connectors.find((connector) => connector.id === connection.institutionId)?.logoUrl ?? null })), [rawConnections, connectors]);
   const planning = usePlanning();
@@ -97,7 +101,6 @@ export default function Investimentos() {
         collapsed: [...collapsedGroups], pages: { investments: catalog.investments.pages, "reserved-balances": catalog["reserved-balances"].pages } }));
     } catch { /* indisponível */ }
   };
-  const [dismissedState, setDismissed] = useState(null);
   // Chave da atualização pedida pelo botão: "concluída" é essa chave já em vigor e nada mais carregando.
   const [refreshRequest, setRefreshRequest] = useState(null);
   const [refreshNotice, setRefreshNotice] = useState(null);
@@ -114,18 +117,12 @@ export default function Investimentos() {
       await requestInvestmentsRefresh();
       lastManualRefresh.current = Date.now();
       setRefreshRequest(dataRefreshKey + 1);
-      bumpDataRefresh();
+      refreshData();
     } catch (error) {
       setRefreshNotice(error.status === 429 ? "Dados atualizados há pouco" : error.status === 503 ? "Muitos acessos agora. Tente em instantes." : "Não foi possível atualizar agora");
     } finally {
       setRequesting(false);
     }
-  };
-  const dismissed = dismissedState?.owner === owner ? dismissedState.ids : readDismissed(owner);
-  const dismissSyncNote = () => {
-    const ids = allConnections.map((c) => c.id);
-    try { localStorage.setItem(dismissedKey(owner), JSON.stringify(ids)); } catch { /* indisponível */ }
-    setDismissed({ owner, ids });
   };
   const connections = useMemo(() => effectiveConnectionId ? allConnections.filter((c) => c.id === effectiveConnectionId) : allConnections,
     [allConnections, effectiveConnectionId]);
@@ -148,6 +145,7 @@ export default function Investimentos() {
   const datasets = [catalog.investments, catalog["reserved-balances"]];
   const loading = datasets.some((dataset) => dataset.status === "loading") || connectionsStatus === "loading";
   const failed = datasets.some((dataset) => dataset.status === "error") || connectionsStatus === "error";
+  const listPending = loading || (syncing && !failed && !items.length);
   const limited = datasets.some((dataset) => dataset.limited);
   const busy = datasets.some((dataset) => dataset.busy);
   const refreshing = requesting || connectionsRefreshing || datasets.some((dataset) => dataset.refreshing || dataset.status === "loading");
@@ -182,12 +180,8 @@ export default function Investimentos() {
   const emptyText = failed ? "Tente atualizar os dados novamente." : confirmedEmpty ? "Produtos que não foram compartilhados pelo banco não aparecem aqui, o que não significa saldo zero." : connections.length ? "Eles aparecem aqui assim que o banco enviar os dados." : "Os investimentos aparecem depois que um banco é conectado e envia os dados.";
   return <div className="investimentos">
     <header className="investimentos__header">
-      <div className="inv-real__heading"><SectionHeading title="Investimentos" level={1} /><div className="investimentos__refresh"><span className="investimentos__refresh-status" role="status">{refreshNotice ?? (refreshDone && !failed ? "Dados atualizados" : "")}</span>
+      <div className="inv-real__heading"><SectionHeading title="Investimentos" level={1} status={<BankSyncStatus state={investmentSyncState(connections)} />} /><div className="investimentos__refresh"><span className="investimentos__refresh-status" role="status">{refreshNotice ?? (refreshDone && !failed ? "Dados atualizados" : "")}</span>
         <Button as="button" type="button" variant="outline" size="sm" onClick={requestRefresh} disabled={refreshing} aria-busy={refreshing}>{refreshing ? "Atualizando…" : "Atualizar dados"}</Button></div></div>
-      {connections.some((c) => PENDING_STATES.has(c.status) || PENDING_STATES.has(c.reservedStatus))
-        && allConnections.some((c) => !dismissed.includes(c.id))
-        && <div className="investimentos__sync-note" role="status"><InfoIcon /><p>Estamos recebendo seus investimentos do banco. Alguns podem levar um tempo para aparecer.</p>
-          <button type="button" className="investimentos__sync-note-close" aria-label="Fechar aviso" onClick={dismissSyncNote}><CloseIcon /></button></div>}
       {(failed || limited || busy) && <div className="investimentos__failure" role="alert"><p>{limited ? "Muitas atualizações em pouco tempo. Os valores exibidos continuam com a data em que foram informados; tente de novo em instantes."
         : busy ? "Muitos acessos neste momento. Os valores exibidos continuam com a data em que foram informados; tente de novo em instantes."
         : "Não foi possível atualizar parte dos dados. Os valores exibidos mantêm a data em que foram informados."}</p><Button as="button" type="button" variant="outline" size="sm" onClick={requestRefresh} disabled={refreshing}>Tentar novamente</Button></div>}
@@ -196,17 +190,17 @@ export default function Investimentos() {
           <dd className="inv-summary__value">{reserveValue}</dd>
           {planning.status === "ready" && reserveNote && <dd className="inv-summary__note">{reserveNote}</dd>}</div>
         <div className="inv-summary__item"><dt>Investimentos carregados</dt>
-          <dd className="inv-summary__value">{loading ? <Skeleton width="3rem" height="1.75rem" /> : catalog.investments.data.length}</dd></div>
+          <dd className="inv-summary__value">{listPending ? <Skeleton width="3rem" height="1.75rem" /> : catalog.investments.data.length}</dd></div>
         <div className="inv-summary__item"><dt>Caixinhas e porquinhos</dt>
-          <dd className="inv-summary__value">{loading ? <Skeleton width="3rem" height="1.75rem" /> : catalog["reserved-balances"].data.length}</dd></div>
+          <dd className="inv-summary__value">{listPending ? <Skeleton width="3rem" height="1.75rem" /> : catalog["reserved-balances"].data.length}</dd></div>
       </dl>
     </header>
     {phone && <ViewSelector label="Consultar investimentos" options={["Posições", "Planejamento", "Simulador"]} value={view} onChange={setView} />}
     <section hidden={phone && view !== "Posições"} className="investimentos__section" aria-labelledby="investimentos-list-title">
       <div className="investimentos__section-head"><h2 id="investimentos-list-title" className="investimentos__group-title">Seus investimentos</h2>
         {items.length > 0 && <p className="investimentos__lead">Aplicações e caixinhas não são somadas entre si, porque podem se sobrepor.</p>}</div>
-      {loading && !items.length && <Skeleton width="100%" height="12rem" />}
-      {!loading && !items.length && <div className="investimentos__empty"><p className="investimentos__empty-title">{emptyTitle}</p><p className="investimentos__hint">{emptyText}</p></div>}
+      {listPending && <SkeletonRows count={4} />}
+      {!listPending && !items.length && <div className="investimentos__empty"><p className="investimentos__empty-title">{emptyTitle}</p><p className="investimentos__hint">{emptyText}</p></div>}
       {phone && groups.length > 1 && <div className="modality-choices" role="group" aria-label="Modalidade">
         {groups.map(({ modality, items: products }) => <button type="button" key={modality.key}
           aria-pressed={selectedModality.modality.key === modality.key} onClick={() => setModalityKey(modality.key)}>
@@ -222,7 +216,7 @@ export default function Investimentos() {
     <section hidden={phone && view !== "Planejamento"} className="investimentos__section" aria-labelledby="investimentos-plan-title">
       <div className="investimentos__section-head"><h2 id="investimentos-plan-title" className="investimentos__group-title">Seu planejamento</h2></div>
       {planning.status === "loading" ? <Skeleton width="100%" height="12rem" /> : planning.status === "error" ? <div className="investimentos__failure" role="alert"><p>Não foi possível carregar a reserva e as metas.</p><Button as="button" type="button" variant="outline" size="sm" onClick={planning.retry}>Tentar novamente</Button></div>
-        : <div className="investimentos__grid"><EmergencyReserveCard onOpen={saveListState} itemsLoading={loading && !items.length} entries={reserveEntries} summary={reserveSummary} />
+        : <div className="investimentos__grid"><EmergencyReserveCard onOpen={saveListState} itemsLoading={listPending} entries={reserveEntries} summary={reserveSummary} />
           <GoalsCard planning={planning} items={items} entries={goalEntries} /></div>}
     </section>
     <FinancingSimulator hidden={phone && view !== "Simulador"} />

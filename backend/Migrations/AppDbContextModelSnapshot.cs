@@ -1936,6 +1936,34 @@ namespace ControlFinance.API.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<string>("AddressCity")
+                        .HasColumnType("text")
+                        .HasColumnName("AddressCityEncrypted");
+
+                    b.Property<string>("AddressComplement")
+                        .HasColumnType("text")
+                        .HasColumnName("AddressComplementEncrypted");
+
+                    b.Property<string>("AddressDistrict")
+                        .HasColumnType("text")
+                        .HasColumnName("AddressDistrictEncrypted");
+
+                    b.Property<string>("AddressNumber")
+                        .HasColumnType("text")
+                        .HasColumnName("AddressNumberEncrypted");
+
+                    b.Property<string>("AddressPostalCode")
+                        .HasColumnType("text")
+                        .HasColumnName("AddressPostalCodeEncrypted");
+
+                    b.Property<string>("AddressState")
+                        .HasColumnType("text")
+                        .HasColumnName("AddressStateEncrypted");
+
+                    b.Property<string>("AddressStreet")
+                        .HasColumnType("text")
+                        .HasColumnName("AddressStreetEncrypted");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -1999,6 +2027,10 @@ namespace ControlFinance.API.Migrations
                     b.Property<string>("PasswordHash")
                         .IsRequired()
                         .HasColumnType("text");
+
+                    b.Property<string>("Phone")
+                        .HasColumnType("text")
+                        .HasColumnName("PhoneEncrypted");
 
                     b.Property<string>("TimeZone")
                         .IsRequired()

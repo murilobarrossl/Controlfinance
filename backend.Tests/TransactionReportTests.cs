@@ -434,4 +434,42 @@ public class TransactionReportTests
         Assert.Empty((await Report(t, sortBy: "name")).DayTotals);
         Assert.NotEmpty((await Report(t, sortBy: "dueDate", sortDir: "asc")).DayTotals);
     }
+
+    [Fact]
+    public async Task Ordenar_por_nome_com_empates_percorre_todas_as_paginas_na_ordem_exata_e_soma_tudo()
+    {
+        using var t = new TestDb();
+        var account = t.AddAccount();
+        var names = new[] { "Água", "agua", "Banco", "ÁRVORE", "Zebra", "banco", "Café", "cafe" };
+        for (var i = 0; i < 640; i++)
+            t.Db.Transactions.Add(new Transaction
+            {
+                UserId = t.User.Id, BankAccountId = account.Id, Name = names[i % names.Length], Status = TransactionStatus.Paid,
+                Type = i % 3 == 0 ? TransactionType.Income : TransactionType.Expense, Amount = 1m + i % 7,
+                DueDate = DateTime.SpecifyKind(Base.AddDays(i % 90), DateTimeKind.Utc)
+            });
+        t.Db.SaveChanges();
+        var comparer = StringComparer.Create(System.Globalization.CultureInfo.GetCultureInfo("pt-BR"), ignoreCase: true);
+        var all = t.Db.Transactions.ToList();
+
+        foreach (var desc in new[] { false, true })
+        {
+            var expected = (desc ? all.OrderByDescending(x => x.Name, comparer) : all.OrderBy(x => x.Name, comparer)).ThenBy(x => x.Id).Select(x => x.Id).ToList();
+            var seen = new List<Guid>();
+            for (var page = 1; page <= 8; page++)
+            {
+                var r = await Report(t, sortBy: "name", sortDir: desc ? "desc" : "asc", page: page, pageSize: 100);
+                Assert.Equal(640, r.TotalCount);
+                Assert.Equal(all.Where(x => x.Type == TransactionType.Income).Sum(x => x.Amount), r.TotalIncome);
+                Assert.Equal(all.Where(x => x.Type == TransactionType.Expense).Sum(x => x.Amount), r.TotalExpense);
+                seen.AddRange(r.Items.Select(x => x.Id));
+            }
+            Assert.Equal(expected, seen);
+        }
+
+        var searched = await Report(t, search: "agua", sortBy: "amount", sortDir: "desc", page: 2, pageSize: 50);
+        var match = all.Where(x => x.Name.Equals("Água", StringComparison.Ordinal) || x.Name == "agua").ToList();
+        Assert.Equal(match.Count, searched.TotalCount);
+        Assert.Equal(match.OrderByDescending(x => x.Amount).ThenBy(x => x.Id).Skip(50).Take(50).Select(x => x.Id), searched.Items.Select(x => x.Id));
+    }
 }

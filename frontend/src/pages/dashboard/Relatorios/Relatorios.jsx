@@ -9,6 +9,10 @@ import { isAbortError } from "../../../api/client.js";
 import { useAccount } from "../../../context/AccountContext.jsx";
 import NoBankAccount from "../../../components/dashboard/NoBankAccount/NoBankAccount.jsx";
 import SectionHeading from "../../../components/ui/SectionHeading/SectionHeading.jsx";
+import BankSyncStatus from "../../../components/dashboard/BankSyncStatus/BankSyncStatus.jsx";
+import useBankSync from "../../../hooks/useBankSync.js";
+import { currentResult, failedRefresh, refreshKeyOf, resultFailed } from "../../../utils/refreshKey.js";
+import useReportRefreshFailure from "../../../hooks/useRefreshFailure.js";
 import StatusPill from "../../../components/ui/StatusPill/StatusPill.jsx";
 import MonthNavigator from "../../../components/ui/MonthNavigator/MonthNavigator.jsx";
 import useMonthPeriod from "../../../hooks/useMonthPeriod.js";
@@ -143,6 +147,7 @@ export default function Relatorios() {
   const phone = usePhoneLayout();
   usePageTitle("Relatórios");
   const { effectiveScope, scopeKey, scopeQuery, dataRefreshKey, accountsStatus, bumpDataRefresh } = useAccount();
+  const { awaiting } = useBankSync();
   const location = useLocation();
   const navigate = useNavigate();
   const [saved] = useState(() => location.state?.relatorios ?? null);
@@ -220,9 +225,12 @@ export default function Relatorios() {
     }),
     [statusFilter, typeFilter, search, scopeQuery, currentMonth, period.annual, sort, page]
   );
-  const baseKey = `${scopeKey}|${JSON.stringify(filters)}|${dataRefreshKey}`;
-  const requestKey = `${baseKey}|${reloadKey}`;
-  const loading = accountsStatus !== "ready" || result?.key !== requestKey;
+  const baseKey = `${scopeKey}|${JSON.stringify(filters)}`;
+  const requestKey = refreshKeyOf(baseKey, `${dataRefreshKey}|${reloadKey}`);
+  const shown = currentResult(result, requestKey);
+  const loading = accountsStatus !== "ready" || !shown;
+  const refreshing = Boolean(shown) && shown.key !== requestKey;
+  useReportRefreshFailure(resultFailed(shown));
 
   useEffect(() => {
     if (accountsStatus !== "ready" || !scopeKey) return;
@@ -233,15 +241,17 @@ export default function Relatorios() {
     getTransactionsReport(filters, { signal })
       .then((data) => {
         if (signal.aborted) return;
-        setResult({ key: requestKey, baseKey, report: data, error: "" });
+        setResult({ key: requestKey, reload: reloadKey, report: data, error: "" });
       })
       .catch((err) => {
         if (signal.aborted || isAbortError(err)) return;
-        setResult({ key: requestKey, baseKey, report: null, error: err.message || "Não foi possível carregar o extrato." });
+        const failure = { key: requestKey, reload: reloadKey, report: null, error: err.message || "Não foi possível carregar o extrato." };
+        // Recarga depois de salvar uma edição nunca mantém a versão anterior; só a atualização silenciosa mantém.
+        setResult((prev) => (prev?.reload === reloadKey ? failedRefresh(prev, failure) : failure));
       });
 
     return () => controller.abort();
-  }, [filters, baseKey, requestKey, accountsStatus, scopeKey]);
+  }, [filters, requestKey, reloadKey, accountsStatus, scopeKey]);
 
   function startEdit(t) {
     if (categoriesStatus !== "ready") return;
@@ -410,10 +420,10 @@ export default function Relatorios() {
   }
 
   if (accountsStatus === "error") return renderFailure("Não foi possível carregar suas contas.", bumpDataRefresh);
-  if (accountsStatus === "ready" && !scopeKey) return <NoBankAccount title="Relatórios" subject="reports" />;
+  if (accountsStatus === "ready" && !scopeKey && !awaiting) return <NoBankAccount title="Relatórios" subject="reports" />;
   // Falha do extrato fica no lugar da tabela, não da página: o seletor de período continua à mão
   // pra sair de um mês que falhou sem precisar recarregar tudo.
-  const reportError = result?.key === requestKey ? result.error : "";
+  const reportError = shown?.error ?? "";
 
   const periodSuffix = `em ${period.label.toLowerCase()}`;
   const hasFilters = Boolean(search) || typeFilter !== "all" || statusFilter !== "all";
@@ -436,8 +446,8 @@ export default function Relatorios() {
   const report = loading ? null : result.report;
   // Recarga da mesma consulta (só depois de salvar uma edição, que não muda valores): mantém as
   // linhas visíveis, esmaecidas. Página ou filtro novos nunca reaproveitam linhas de outra consulta.
-  const refreshingSameQuery = loading && !result?.error && result?.baseKey === baseKey && Boolean(result?.report);
-  const visibleReport = refreshingSameQuery ? result.report : report;
+  const refreshingSameQuery = refreshing && !shown.error && shown.reload !== reloadKey && Boolean(shown.report);
+  const visibleReport = report;
   const items = visibleReport?.items ?? [];
   const placeholderRows = Math.min(PAGE_SIZE, Math.max(3, result?.report?.items?.length ?? 8));
   const totalCount = report?.totalCount ?? 0;
@@ -447,12 +457,12 @@ export default function Relatorios() {
   const balance = loading ? null : roundMoney(totalIncome - totalExpense);
   const groupedByDay = sort.key === "dueDate";
   const groups = groupedByDay ? groupByDate(items, report?.dayTotals) : [{ key: "all", items, totals: null }];
-  const editBlocked = loading || categoriesStatus !== "ready";
+  const editBlocked = loading || refreshing || categoriesStatus !== "ready";
   const amountSkeleton = <Skeleton width="7rem" height="1.5rem" />;
 
   return (
     <div className="relatorios">
-      <SectionHeading title="Relatórios" level={1} />
+      <SectionHeading title="Relatórios" level={1} status={<BankSyncStatus />} />
 
       <div className="relatorios__scope">
         <MonthNavigator period={period} onChange={changePeriod} />
@@ -765,7 +775,6 @@ export default function Relatorios() {
                   }),
                 ])}
                 {loading &&
-                  !refreshingSameQuery &&
                   Array.from({ length: placeholderRows }, (_, i) => (
                     <tr key={`placeholder-${i}`} className="relatorios__placeholder-row" role="row" aria-hidden="true">
                       <td colSpan={COLUMNS.length + 1}>

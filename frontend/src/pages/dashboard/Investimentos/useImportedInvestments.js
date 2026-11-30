@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { investmentPage, isThrottled } from "../../../api/investments.js";
-import { isAbortError } from "../../../api/client.js";
+import { apiPausedFor, isAbortError } from "../../../api/client.js";
 
 const KINDS = ["investments", "reserved-balances"];
 const empty = (pages = 0) => ({ data: [], cursor: null, status: "loading", moreError: false, loadingMore: false, pages });
@@ -48,7 +48,7 @@ export default function useImportedInvestments(owner, refreshKey, integrationId 
       }
     });
     Promise.allSettled(reads).then(() => { if (generation.current === current) refreshing.current = false; });
-    const visibleRefresh = () => { if (document.visibilityState === "visible" && !refreshing.current && inFlight.current.size === 0) retry(); };
+    const visibleRefresh = () => { if (document.visibilityState === "visible" && apiPausedFor() === 0 && !refreshing.current && inFlight.current.size === 0) retry(); };
     const timer = setInterval(visibleRefresh, 60000);
     document.addEventListener("visibilitychange", visibleRefresh);
     return () => { request.abort(); generation.current += 1; clearInterval(timer); document.removeEventListener("visibilitychange", visibleRefresh); };

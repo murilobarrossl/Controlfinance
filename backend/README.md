@@ -1,7 +1,7 @@
 # Control Finance - Backend API
 
 ## Stack
-- **ASP.NET Core 8** - Web API
+- **ASP.NET Core 10** - Web API
 - **PostgreSQL** - Banco de dados
 - **Entity Framework Core** - ORM + Migrations
 - **JWT** - Autenticação stateless
@@ -11,7 +11,7 @@
 
 ## Pré-requisitos
 
-- [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0)
+- [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)
 - [PostgreSQL](https://www.postgresql.org/download/) acessível localmente ou em um serviço como Supabase
 - [EF Core CLI](https://learn.microsoft.com/ef/core/cli/dotnet): `dotnet tool install --global dotnet-ef`
 

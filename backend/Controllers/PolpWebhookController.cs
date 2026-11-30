@@ -22,6 +22,7 @@ namespace ControlFinance.API.Controllers;
 [ApiController]
 [Route("api/polp/webhook")]
 [AllowAnonymous]
+[RateLimitBand(RateLimitBand.Webhook)]
 public class PolpWebhookController(
     IConfiguration config,
     IPolpInbox inbox,

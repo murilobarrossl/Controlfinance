@@ -4,7 +4,7 @@ import { resolveCategoryColor } from "../../../utils/categoryColors.js";
 import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { getTransaction } from "../../../api/transactions.js";
-import { isAbortError } from "../../../api/client.js";
+import { apiPausedFor, isAbortError } from "../../../api/client.js";
 import MerchantLogo from "../../../components/ui/MerchantLogo/MerchantLogo.jsx";
 import Skeleton from "../../../components/ui/Skeleton/Skeleton.jsx";
 import { formatCurrency } from "../../../utils/financeMath.js";
@@ -301,7 +301,7 @@ export default function TransactionDetail({ fromCard = false, fromList = false }
     if (!detailsStatus || detailsStatus === "ready") return;
     const controller = new AbortController();
     const timer = setInterval(() => {
-      if (document.visibilityState !== "visible") return;
+      if (document.visibilityState !== "visible" || apiPausedFor() > 0) return;
       getTransaction(transactionId, { signal: controller.signal })
         .then((data) => setState((prev) => (prev.id === transactionId ? { ...prev, data } : prev)))
         .catch(() => {});

@@ -10,7 +10,8 @@ import { ClassificationDialog } from "./EmployeeDetailDialogs.jsx";
 import { PaymentMethodDialog } from "./PaymentDialogs.jsx";
 import { Field, PaymentMethodListSection, PaymentMonthToggle, Section, TextButton, usePaymentMonth } from "./RecordDetailParts.jsx";
 import EmployeeCosts from "./EmployeeCosts.jsx";
-import { paymentMethodRemoval } from "./payeePayment.js";
+import useBankSync from "../../../hooks/useBankSync.js";
+import { BANK_PENDING_TEXT, paymentMethodRemoval } from "./payeePayment.js";
 import {
   deleteEmployee,
   getEmployee,
@@ -59,6 +60,7 @@ export default function EmployeeDetail() {
   const employee = result?.key === employeeId ? result.data : null;
   usePageTitle(employee ? employee.fullName : "Funcionário");
   const paymentMonth = usePaymentMonth(employeeId, getEmployeePaymentMonth, setEmployeePaymentMonth);
+  const { syncing: bankSyncing, pending: bankPending } = useBankSync();
 
   useEffect(() => {
     const controller = new AbortController();
@@ -201,6 +203,10 @@ export default function EmployeeDetail() {
               ? "Indisponível"
               : paymentMonth.state.bankPaidAmount != null
               ? formatCurrency(paymentMonth.state.bankPaidAmount)
+              : bankSyncing
+              ? <Skeleton width="6rem" />
+              : bankPending
+              ? BANK_PENDING_TEXT
               : "Nenhum pagamento identificado"}
           </Field>
         </dl>

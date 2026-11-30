@@ -334,7 +334,7 @@ public class EmployeesTests
         Assert.Equal(404, Http.Status(await c.Reactivate(foreign.Id, default)));
         Assert.Equal(404, Http.Status(await c.Delete(foreign.Id, default)));
 
-        Assert.Empty(Results.OkValue<EmployeeListDto>(await c.List(null, null, null)).Items);
+        Assert.Empty(Results.OkValue<EmployeeListDto>(await c.List(null, null, null, null)).Items);
         Assert.Equal(0, Results.OkValue<EmployeeSummaryDto>(await c.Summary(default)).TotalCount);
         await using var check = t.NewContext();
         var untouched = check.Employees.Single(e => e.Id == foreign.Id);
@@ -363,10 +363,10 @@ public class EmployeesTests
         Assert.Equal(6, second.Items.Count);
         Assert.Equal(31, first.Items.Concat(second.Items).Select(i => i.Id).Distinct().Count());
 
-        Assert.Equal(joao.Id, Assert.Single(Results.OkValue<EmployeeListDto>(await Controller(t).List("joao conceicao", null, null)).Items).Id);
-        Assert.Equal(joao.Id, Assert.Single(Results.OkValue<EmployeeListDto>(await Controller(t).List(null, "Terminated", null)).Items).Id);
-        Assert.Equal(15, Results.OkValue<EmployeeListDto>(await Controller(t).List(null, "Active", "Vendas")).TotalCount);
-        Assert.Equal(400, Http.Status(await Controller(t).List(null, "Ferias", null)));
+        Assert.Equal(joao.Id, Assert.Single(Results.OkValue<EmployeeListDto>(await Controller(t).List("joao conceicao", null, null, null)).Items).Id);
+        Assert.Equal(joao.Id, Assert.Single(Results.OkValue<EmployeeListDto>(await Controller(t).List(null, "Terminated", null, null)).Items).Id);
+        Assert.Equal(15, Results.OkValue<EmployeeListDto>(await Controller(t).List(null, "Active", "Vendas", null)).TotalCount);
+        Assert.Equal(400, Http.Status(await Controller(t).List(null, "Ferias", null, null)));
         Assert.Equal(100, Results.OkValue<EmployeeListDto>(await Controller(t).List(null, null, null, null, 1, 10_000)).PageSize);
 
         var summary = Results.OkValue<EmployeeSummaryDto>(await Controller(t).Summary(default));

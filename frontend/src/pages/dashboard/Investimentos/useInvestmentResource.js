@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { investmentDetail, investmentHistory, investmentMovements, isThrottled } from "../../../api/investments.js";
-import { isAbortError } from "../../../api/client.js";
+import { apiPausedFor, isAbortError } from "../../../api/client.js";
 
 const empty = () => ({ data: [], cursor: null, status: "loading", loadingMore: false, moreError: false });
 export function useInvestmentResource(item, owner, refreshKey) {
@@ -37,7 +37,7 @@ export function useInvestmentResource(item, owner, refreshKey) {
           : { ...prev, [kind]: { ...empty(), status: "error" } });
       });
     }
-    const timer = setInterval(() => { if (document.visibilityState === "visible" && !moreLoaded.current && busy.current.size === 0) setReload((n) => n + 1); }, 60000);
+    const timer = setInterval(() => { if (document.visibilityState === "visible" && apiPausedFor() === 0 && !moreLoaded.current && busy.current.size === 0) setReload((n) => n + 1); }, 60000);
     return () => { controller.abort(); generation.current += 1; clearInterval(timer); };
   }, [key, item.id, item.reserved, reload, refreshKey]);
 

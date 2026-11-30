@@ -26,6 +26,25 @@ export function setCsrfToken(token) {
 
 const UNSAFE_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
+// Recusa por limite (429) ou capacidade (503) com Retry-After: as leituras periódicas não voltam à API antes do
+// prazo. Nenhuma requisição, de leitura ou escrita, é repetida automaticamente aqui.
+const MAX_PAUSE_MS = 5 * 60 * 1000;
+let pausedUntil = 0;
+
+export const apiPausedFor = () => Math.max(0, pausedUntil - Date.now());
+
+function retryAfterMs(response, data) {
+  const header = response.headers.get("Retry-After");
+  let ms = null;
+  if (header) {
+    const seconds = Number(header);
+    ms = Number.isFinite(seconds) ? seconds * 1000 : Date.parse(header) - Date.now();
+  } else if (Number.isFinite(data?.retryAfterSeconds)) {
+    ms = data.retryAfterSeconds * 1000;
+  }
+  return ms === null || !Number.isFinite(ms) ? null : Math.min(MAX_PAUSE_MS, Math.max(0, ms));
+}
+
 export const ERROR_MESSAGES = {
   network: "Não foi possível conectar. Verifique sua internet e tente de novo.",
   server: "O serviço está instável no momento. Tente de novo em alguns minutos.",
@@ -34,8 +53,9 @@ export const ERROR_MESSAGES = {
 };
 
 // Endpoints em que 401 é resposta esperada (credencial errada, ou só checando se existe
-// sessão), não "a sessão caiu": não disparam o redirecionamento pro login.
-const NO_REDIRECT_ENDPOINTS = ["/auth/login", "/auth/register", "/auth/me"];
+// sessão), não "a sessão caiu": não disparam o redirecionamento pro login. Em /auth/logout-all
+// a tela trata o 401 para avisar que o encerramento dos outros aparelhos não foi confirmado.
+const NO_REDIRECT_ENDPOINTS = ["/auth/login", "/auth/register", "/auth/me", "/auth/logout-all"];
 
 // A sessão vive num cookie httpOnly que o JavaScript não lê: `credentials: "include"` faz o
 // navegador mandá-lo sozinho. Nenhum token é guardado no navegador por este código.
@@ -151,6 +171,13 @@ export const apiFetch = async (endpoint, options = {}) => {
     const error = new Error(message);
     error.status = response.status;
     error.data = data;
+    if (response.status === 429 || response.status === 503) {
+      const wait = retryAfterMs(response, data);
+      if (wait !== null) {
+        error.retryAfterMs = wait;
+        pausedUntil = Math.max(pausedUntil, Date.now() + wait);
+      }
+    }
     throw error;
   }
 

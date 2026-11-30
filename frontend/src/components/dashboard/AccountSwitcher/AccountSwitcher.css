@@ -85,6 +85,36 @@
   max-width: 200px;
 }
 
+.account-switcher__menu .account-switcher__name {
+  min-width: 0;
+  max-width: none;
+}
+
+.account-switcher__identity {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.account-switcher__identity-bank {
+  flex-shrink: 0;
+  color: var(--color-text-primary);
+  white-space: nowrap;
+}
+
+.account-switcher__identity small {
+  min-width: 0;
+  max-width: 16rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-text-secondary);
+  font-size: 0.8rem;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
 .account-switcher__chevron {
   display: inline-flex;
   flex-shrink: 0;
@@ -333,25 +363,8 @@
   opacity: 0.6;
 }
 
-.account-switcher__row--active .account-switcher__default-bank {
+.account-switcher__row--active .account-switcher__identity-bank {
   font-weight: 600;
-}
-
-.account-switcher__default-bank {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--color-text-primary);
-  font-size: 0.85rem;
-}
-
-.account-switcher__default-account {
-  flex-shrink: 0;
-  white-space: nowrap;
-  color: var(--color-text-secondary);
-  font-size: 0.8rem;
-  font-variant-numeric: tabular-nums;
 }
 
 
@@ -523,6 +536,9 @@
     line-height: 1.3;
   }
   .account-switcher__identity small {
+    max-width: none;
+    overflow: visible;
+    white-space: normal;
     font-size: .78rem;
     font-weight: 400;
     color: var(--color-text-secondary);

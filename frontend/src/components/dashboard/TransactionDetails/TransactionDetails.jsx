@@ -3,13 +3,15 @@ import { getTransactionDetails } from "../../../api/transactions.js";
 import { isAbortError } from "../../../api/client.js";
 import "../../ui/Pager/Pager.css";
 import Skeleton from "../../ui/Skeleton/Skeleton.jsx";
+import useReportRefreshFailure from "../../../hooks/useRefreshFailure.js";
 
 export default function TransactionDetails({ query, className, renderItem }) {
-  const queryKey = JSON.stringify(query);
-  return <DetailPage key={queryKey} queryKey={queryKey} className={className} renderItem={renderItem} />;
+  const { refresh, ...view } = query;
+  const queryKey = JSON.stringify(view);
+  return <DetailPage key={queryKey} queryKey={queryKey} refresh={refresh} className={className} renderItem={renderItem} />;
 }
 
-function DetailPage({ queryKey, className, renderItem }) {
+function DetailPage({ queryKey, refresh, className, renderItem }) {
   const [cursors, setCursors] = useState([null]);
   const cursor = cursors.at(-1);
   const [result, setResult] = useState(null);
@@ -24,11 +26,13 @@ function DetailPage({ queryKey, className, renderItem }) {
       })
       .catch((err) => {
         if (signal.aborted || isAbortError(err)) return;
-        setResult({ cursor, items: [], error: err.message || "Não foi possível carregar os lançamentos." });
+        const failure = { cursor, items: [], error: err.message || "Não foi possível carregar os lançamentos." };
+        setResult((prev) => (prev && prev.cursor === cursor && !prev.error ? { ...prev, refreshError: true } : failure));
       });
 
     return () => controller.abort();
-  }, [queryKey, cursor]);
+  }, [queryKey, cursor, refresh]);
+  useReportRefreshFailure(Boolean(result && result.cursor === cursor && (result.error || result.refreshError)));
 
   if (!result || result.cursor !== cursor) return <Skeleton width="100%" height="3rem" />;
 

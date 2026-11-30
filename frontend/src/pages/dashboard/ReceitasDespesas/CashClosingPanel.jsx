@@ -6,6 +6,8 @@ import ConfirmDialog from "../../../components/ui/ConfirmDialog/ConfirmDialog.js
 import Skeleton from "../../../components/ui/Skeleton/Skeleton.jsx";
 import { formatCurrency } from "../../../utils/financeMath.js";
 import { formatDateTime, formatShortDay, formatSignedMoney } from "./cashFormat.js";
+import { currentResult, failedRefresh, refreshKeyOf, resultFailed } from "../../../utils/refreshKey.js";
+import useReportRefreshFailure from "../../../hooks/useRefreshFailure.js";
 
 const KIND_LABEL = { added: "Nova", changed: "Corrigida", removed: "Removida" };
 
@@ -110,38 +112,46 @@ export default function CashClosingPanel({ hidden = false, date, scopeQuery, sco
   const [actionFailure, setActionFailure] = useState(null);
   const [confirmReopen, setConfirmReopen] = useState(false);
 
-  const key = `${scopeKey}|${date}|${refreshKey}|${version}`;
-  const listKey = `${scopeKey}|${refreshKey}|${version}`;
+  // version muda depois de fechar/reabrir: faz parte da seleção, para o estado anterior à ação nunca
+  // continuar na tela (nem habilitar a mesma ação de novo).
+  const key = refreshKeyOf(`${scopeKey}|${date}|${version}`, refreshKey);
+  const listKey = refreshKeyOf(`${scopeKey}|${version}`, refreshKey);
 
   useEffect(() => {
+    if (!scopeKey) return undefined;
     const controller = new AbortController();
     getCashDay({ date, ...scopeQuery }, { signal: controller.signal })
       .then((data) => setResult({ key, data, error: "" }))
       .catch((err) => {
         if (isAbortError(err) || controller.signal.aborted) return;
-        setResult({ key, data: null, error: err.message || "Não foi possível carregar o caixa do dia." });
+        setResult((prev) => failedRefresh(prev, { key, data: null, error: err.message || "Não foi possível carregar o caixa do dia." }));
       });
     return () => controller.abort();
-  }, [key, date, scopeQuery]);
+  }, [key, date, scopeQuery, scopeKey]);
 
   useEffect(() => {
+    if (!scopeKey) return undefined;
     const controller = new AbortController();
     getAdjustedCashDays(scopeQuery, { signal: controller.signal })
       .then((days) => setAdjustedDays({ key: listKey, days }))
       .catch((err) => {
         if (isAbortError(err) || controller.signal.aborted) return;
-        setAdjustedDays({ key: listKey, days: [], failed: true });
+        setAdjustedDays((prev) => failedRefresh(prev, { key: listKey, days: [], failed: true }));
       });
     return () => controller.abort();
-  }, [listKey, scopeQuery]);
+  }, [listKey, scopeQuery, scopeKey]);
 
   const dayKey = `${scopeKey}|${date}`;
   const actionError = actionFailure?.key === dayKey ? actionFailure.text : "";
-  const current = result?.key === key ? result : null;
+  const current = currentResult(result, key);
   const data = current?.data;
   const closing = data?.closing;
-  const otherAdjusted = adjustedDays?.key === listKey ? adjustedDays.days.filter((d) => d.day !== date) : [];
-  const adjustedFailed = adjustedDays?.key === listKey && adjustedDays.failed;
+  const shownAdjusted = currentResult(adjustedDays, listKey);
+  const otherAdjusted = shownAdjusted ? shownAdjusted.days.filter((d) => d.day !== date) : [];
+  const adjustedFailed = Boolean(shownAdjusted?.failed);
+  useReportRefreshFailure(resultFailed(current) || resultFailed(shownAdjusted));
+  // Dado preservado de uma atualização que falhou não pode alimentar fechar/reabrir.
+  const actionsBlocked = busy || Boolean(current?.refreshError);
 
   async function run(action) {
     setBusy(true);
@@ -197,12 +207,12 @@ export default function CashClosingPanel({ hidden = false, date, scopeQuery, sco
           )}
         </p>
         {data?.reopenable && (
-          <Button variant="outline" size="sm" onClick={() => setConfirmReopen(true)} disabled={busy}>
+          <Button variant="outline" size="sm" onClick={() => setConfirmReopen(true)} disabled={actionsBlocked}>
             {busy ? "Reabrindo…" : "Reabrir caixa"}
           </Button>
         )}
         {data?.closable && (
-          <Button size="sm" onClick={handleClose} disabled={busy}>
+          <Button size="sm" onClick={handleClose} disabled={actionsBlocked}>
             {busy ? "Fechando…" : "Fechar caixa"}
           </Button>
         )}

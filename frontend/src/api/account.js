@@ -30,3 +30,8 @@ export const updateNotificationPreferences = async (preferences) =>
 // accountDeleted false = conta já bloqueada, exclusão concluída depois pelo backend.
 export const deleteMyAccount = async (password) =>
   apiFetch("/account/deletion", { method: "POST", body: JSON.stringify({ password }) });
+
+export const getMyPhone = async ({ signal } = {}) => apiFetch("/account/phone", { signal });
+
+export const updateMyPhone = async (phone) =>
+  apiFetch("/account/phone", { method: "PUT", body: JSON.stringify({ phone }) });

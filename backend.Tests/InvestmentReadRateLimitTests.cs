@@ -46,45 +46,6 @@ public class InvestmentReadRateLimitTests
         Assert.Equal("ip:203.0.113.7", InvestmentReadRateLimit.PartitionKey(Request(null)));
     }
 
-    [Fact]
-    public void Concorrencia_por_usuario_isola_quem_abre_consultas_demais()
-    {
-        var options = new InvestmentReadRateLimit.ConcurrencyOptions { PerUser = 2 };
-        using var limiter = InvestmentReadRateLimit.PerUserConcurrency(options);
-        var heavy = Request("usuario-a");
-
-        var held = new[] { limiter.AttemptAcquire(heavy), limiter.AttemptAcquire(heavy) };
-        Assert.All(held, lease => Assert.True(lease.IsAcquired));
-        Assert.False(limiter.AttemptAcquire(heavy).IsAcquired);
-        Assert.True(limiter.AttemptAcquire(Request("usuario-b")).IsAcquired);
-
-        held[0].Dispose();
-        Assert.True(limiter.AttemptAcquire(heavy).IsAcquired);
-    }
-
-    [Fact]
-    public void Concorrencia_global_tem_teto_e_nao_alcanca_rotas_fora_da_aba()
-    {
-        var options = new InvestmentReadRateLimit.ConcurrencyOptions { Global = 2 };
-        using var limiter = InvestmentReadRateLimit.GlobalConcurrency(options);
-
-        Assert.True(limiter.AttemptAcquire(Request("a")).IsAcquired);
-        Assert.True(limiter.AttemptAcquire(Request("b")).IsAcquired);
-        Assert.False(limiter.AttemptAcquire(Request("c")).IsAcquired);
-        Assert.True(limiter.AttemptAcquire(Request("c", Webhook)).IsAcquired);
-    }
-
-    [Fact]
-    public void Recusa_e_classificada_pela_fila_que_encheu()
-    {
-        var options = new InvestmentReadRateLimit.ConcurrencyOptions { PerUserQueue = 2, GlobalQueue = 3 };
-        RateLimiterStatistics Stats(long available, long queued) => new() { CurrentAvailablePermits = available, CurrentQueuedCount = queued };
-
-        Assert.Equal(InvestmentReadRateLimit.Rejection.UserConcurrency, InvestmentReadRateLimit.Classify(Stats(0, 2), Stats(5, 0), options));
-        Assert.Equal(InvestmentReadRateLimit.Rejection.GlobalConcurrency, InvestmentReadRateLimit.Classify(Stats(1, 0), Stats(0, 3), options));
-        Assert.Equal(InvestmentReadRateLimit.Rejection.UserWindow, InvestmentReadRateLimit.Classify(Stats(3, 0), Stats(10, 0), options));
-    }
-
     private static InvestmentRefreshController Refresh(TestDb t, IMemoryCache cache) =>
         t.Controller(_ => new InvestmentRefreshController(cache, t.Clock));
 

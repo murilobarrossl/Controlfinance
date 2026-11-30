@@ -13,6 +13,9 @@ import { EMPLOYEE_STATUS, formatDateOnly } from "../../../utils/employees.js";
 import { PaidAmountCell, PaymentFilter, PaymentStatusMark, StatusFilter, SummaryItem } from "./RegistryParts.jsx";
 import { openRow } from "./registryRow.js";
 import useRegistryData, { useDebounced } from "./useRegistryData.js";
+import { useAccount } from "../../../context/AccountContext.jsx";
+import useBankSync from "../../../hooks/useBankSync.js";
+import BankSyncStatus from "../../../components/dashboard/BankSyncStatus/BankSyncStatus.jsx";
 import "./RegistryList.css";
 
 const PAGE_SIZE = 25;
@@ -35,13 +38,21 @@ export default function FolhaPagamento() {
   const [status, setStatus] = useState("Active");
   const [department, setDepartment] = useState("");
   const [payment, setPayment] = useState("");
+  const { dataRefreshKey } = useAccount();
+  const { syncing, pending } = useBankSync();
+  // Com a apuração bancária incompleta, "não pago" ainda não é um fato: o filtro fica indisponível sem
+  // apagar a escolha, que volta a valer quando o banco termina.
+  const paymentFilter = pending && payment === "unpaid" ? "" : payment;
+  const paymentFilters = pending ? PAYMENT_FILTERS.map((option) => (option.value === "unpaid" ? { ...option, disabled: true } : option)) : PAYMENT_FILTERS;
+  const bankPending = syncing ? "syncing" : pending ? "delayed" : null;
   const [refreshKey, setRefreshKey] = useState(0);
   const [formOpen, setFormOpen] = useState(false);
   const { summary, summaryError, page, setPage, loaded, listError, shown, refreshing, items, totalCount, totalPages } = useRegistryData({
     loadSummary: getEmployeesSummary,
     loadList: getEmployees,
-    filters: { search, status, department, payment },
+    filters: { search, status, department, payment: paymentFilter },
     refreshKey,
+    bankRefreshKey: dataRefreshKey,
     pageSize: PAGE_SIZE,
     listError: "Não foi possível carregar os funcionários.",
     summaryError: "Não foi possível carregar o resumo.",
@@ -60,6 +71,7 @@ export default function FolhaPagamento() {
     <BusinessModule
       title="Folha de pagamento"
       ready
+      status={<BankSyncStatus />}
       actions={
         <Button as="button" type="button" variant="outline" size="sm" className="biz-module__register" onClick={() => setFormOpen(true)}>
           Cadastrar funcionário
@@ -95,11 +107,11 @@ export default function FolhaPagamento() {
                   autoComplete="off"
                 />
                 <MobileDisclosure label={["Filtros", STATUS_FILTERS.find((option) => option.value === status)?.label,
-                  PAYMENT_FILTERS.find((option) => payment && option.value === payment)?.label, department].filter(Boolean).join(" · ")}>
+                  PAYMENT_FILTERS.find((option) => paymentFilter && option.value === paymentFilter)?.label, department].filter(Boolean).join(" · ")}>
                   <PaymentFilter
                     label="Filtrar por pagamento neste mês"
-                    options={PAYMENT_FILTERS}
-                    value={payment}
+                    options={paymentFilters}
+                    value={paymentFilter}
                     onChange={setPayment}
                   />
                   <StatusFilter options={STATUS_FILTERS} value={status} onChange={setStatus} />
@@ -169,7 +181,7 @@ export default function FolhaPagamento() {
                                 <td className="registry__muted registry__col--optional">{employee.department || "—"}</td>
                                 <td className="registry__muted registry__col--optional">{formatDateOnly(employee.admissionDate)}</td>
                                 <td data-label="Salário bruto" className="biz-table__numeric registry__amount">{formatCurrency(employee.grossSalary)}</td>
-                                <PaidAmountCell status={employee.paymentStatus} amount={employee.bankPaidAmount} />
+                                <PaidAmountCell status={employee.paymentStatus} amount={employee.bankPaidAmount} pending={bankPending} />
                                 <td>
                                   <StatusPill status={statusInfo.pill}>{statusInfo.label}</StatusPill>
                                 </td>

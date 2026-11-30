@@ -89,7 +89,7 @@ public class InvestmentsController(AppDbContext db, TimeProvider clock) : ApiCon
                     && consentKeys.Contains(e.ResourceId!)))
             .GroupBy(e => new { e.Event, e.ResourceId })
             .Select(g => g.OrderByDescending(e => e.ReceivedAt).ThenByDescending(e => e.Id)
-                .Select(e => new { e.Event, e.ResourceId, e.Status }).First()).ToListAsync(ct);
+                .Select(e => new { e.Event, e.ResourceId, e.Status, e.Attempts }).First()).ToListAsync(ct);
         var staleBefore = clock.GetUtcNow().UtcDateTime.AddMinutes(-15);
         var flags = await db.BankAccounts.AsNoTracking().Where(a => a.UserId == UserId && a.IsActive && a.PolpAccountType != CreditCardAccountDetector.CardType
             && a.PolpIntegrationId != null && remoteIds.Contains(a.PolpIntegrationId.Value))
@@ -101,8 +101,13 @@ public class InvestmentsController(AppDbContext db, TimeProvider clock) : ApiCon
                 && e.ResourceId == p.Id.ToString("D") && e.Status == PolpWebhookEventStatus.Dead);
             var metadataFailed = jobs.Any(e => e.Event == PolpInternalEvents.ConsentMetadata
                 && e.ResourceId == p.PolpIntegrationId.ToString("D") && e.Status == PolpWebhookEventStatus.Dead);
-            var accountsFailed = jobs.Any(e => e.Event == PolpInternalEvents.Backfill
-                && e.ResourceId == p.PolpIntegrationId.ToString("D") && e.Status == PolpWebhookEventStatus.Dead);
+            var backfill = jobs.FirstOrDefault(e => e.Event == PolpInternalEvents.Backfill
+                && e.ResourceId == p.PolpIntegrationId.ToString("D"));
+            var accountsFailed = backfill?.Status == PolpWebhookEventStatus.Dead;
+            // Atrasado = nada rodando nem agendado para já: a última tentativa falhou e espera a próxima, ou não há
+            // backfill na fila e a conexão espera a reconciliação. Sem limite de tempo próprio.
+            var accountsDelayed = backfill is null || backfill.Status == PolpWebhookEventStatus.Done
+                || (backfill.Status == PolpWebhookEventStatus.Pending && backfill.Attempts > 0);
             var primary = PolpConsentMetadataService.HasInvestmentsJson(p.ConsentProductsJson);
             var permitted = primary || (auth?.State == "Ready" && auth.ProviderStatus == "AUTHORISED" && PolpConsentMetadataService.HasInvestmentsJson(auth.ProductsJson));
             var source = primary ? (Guid?)p.PolpIntegrationId : auth?.PolpConsentId;
@@ -167,6 +172,7 @@ public class InvestmentsController(AppDbContext db, TimeProvider clock) : ApiCon
             var accountsSync = p.Status != "AUTHORISED" ? "not_authorized"
                 : p.SyncedLocally ? "done"
                 : accountsFailed ? "failed"
+                : accountsDelayed ? "delayed"
                 : "syncing";
             return new { p.Id, p.InstitutionId, p.InstitutionName, connectionStatus = p.Status, status = state, reservedStatus = reservedState,
                 investmentConsentId = source, accountConsentId = p.PolpIntegrationId, p.LastSyncedAt, accountsSync };

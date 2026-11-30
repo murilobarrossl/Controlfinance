@@ -14,6 +14,10 @@ import { useAuth } from "../../../context/AuthContext.jsx";
 import { useAccount } from "../../../context/AccountContext.jsx";
 import NoBankAccount from "../../../components/dashboard/NoBankAccount/NoBankAccount.jsx";
 import SectionHeading from "../../../components/ui/SectionHeading/SectionHeading.jsx";
+import BankSyncStatus from "../../../components/dashboard/BankSyncStatus/BankSyncStatus.jsx";
+import useBankSync from "../../../hooks/useBankSync.js";
+import { currentResult, failedRefresh, refreshKeyOf, resultFailed } from "../../../utils/refreshKey.js";
+import useReportRefreshFailure from "../../../hooks/useRefreshFailure.js";
 import Skeleton from "../../../components/ui/Skeleton/Skeleton.jsx";
 import ConfirmDialog from "../../../components/ui/ConfirmDialog/ConfirmDialog.jsx";
 import AreaTrendChart from "../../../components/charts/AreaTrendChart.jsx";
@@ -72,11 +76,11 @@ function welcomeTitle(name) {
   return firstName ? `Bem-vindo(a), ${firstName}` : "Bem-vindo(a)";
 }
 
-function DashboardHomeSkeleton({ title, phone }) {
+function DashboardHomeSkeleton({ title, phone, personal, awaiting }) {
   return (
     <div className="dashboard-home" aria-busy="true">
       <div className="dashboard-home__header">
-        <SectionHeading title={title} level={1} />
+        <SectionHeading title={title} level={1} status={<BankSyncStatus />} />
       </div>
 
       <div className="dashboard-home__stats summary-dividers summary-dividers--four">
@@ -111,6 +115,8 @@ function DashboardHomeSkeleton({ title, phone }) {
           <Skeleton width="100%" height="220px" />
         </DashboardSection>
       </div>}
+
+      {awaiting && <DashboardSummaries personal={personal} pending />}
     </div>
   );
 }
@@ -123,9 +129,10 @@ export default function DashboardHome({ heading } = {}) {
   const { user } = useAuth();
   const navigate = useNavigate();
   const { connectors, accountsStatus, effectiveScope, scopeKey, scopeQuery, dataRefreshKey } = useAccount();
+  const { awaiting } = useBankSync();
   const [categories, setCategories] = useState([]);
   const [cardResult, setCardResult] = useState(null);
-  const cardsKey = JSON.stringify([user?.id, dataRefreshKey]);
+  const cardsKey = refreshKeyOf(user?.id ?? "", dataRefreshKey);
   const [desktopCardId, setDesktopCardId] = useState(null);
   const [mobileCardId, setMobileCardId] = usePageView("dashboardCardId", null);
   const shownCardId = phone ? mobileCardId : desktopCardId;
@@ -137,14 +144,14 @@ export default function DashboardHome({ heading } = {}) {
         if (!controller.signal.aborted) setCardResult({ key: cardsKey, cards });
       })
       .catch(() => {
-        if (!controller.signal.aborted) setCardResult({ key: cardsKey, cards: null });
+        if (!controller.signal.aborted) setCardResult((prev) => failedRefresh(prev, { key: cardsKey, cards: null, failed: true }));
       });
     return () => controller.abort();
   }, [cardsKey]);
 
   const [result, setResult] = useState(null);
-  const requestKey = `${scopeKey}|${dataRefreshKey}`;
-  const loading = accountsStatus !== "ready" || result?.key !== requestKey;
+  const requestKey = refreshKeyOf(scopeKey, dataRefreshKey);
+  const loading = accountsStatus !== "ready" || !currentResult(result, requestKey);
   const [cardConfirmOpen, setCardConfirmOpen] = useState(false);
 
   useEffect(() => {
@@ -160,7 +167,7 @@ export default function DashboardHome({ heading } = {}) {
 
     const controller = new AbortController();
     const { signal } = controller;
-    const key = `${scopeKey}|${dataRefreshKey}`;
+    const key = refreshKeyOf(scopeKey, dataRefreshKey);
 
     const months = getMonthsWindow(TREND_MONTHS);
     const trendRange = monthRange(months[0], months[months.length - 1]);
@@ -188,7 +195,7 @@ export default function DashboardHome({ heading } = {}) {
       })
       .catch((err) => {
         if (signal.aborted || isAbortError(err)) return;
-        setResult({ key, summary: null, trend: null, previous: null, currentToDate: null, error: err.message || "Não foi possível carregar o dashboard." });
+        setResult((prev) => failedRefresh(prev, { key, summary: null, trend: null, previous: null, currentToDate: null, error: err.message || "Não foi possível carregar o dashboard." }));
       });
 
     return () => controller.abort();
@@ -201,7 +208,7 @@ export default function DashboardHome({ heading } = {}) {
   const error =
     accountsStatus === "error"
       ? "Não foi possível carregar as contas."
-      : result?.key === requestKey
+      : currentResult(result, requestKey)
         ? result.error
         : "";
 
@@ -213,18 +220,20 @@ export default function DashboardHome({ heading } = {}) {
     [previous]
   );
 
+  useReportRefreshFailure(resultFailed(currentResult(result, requestKey)) || resultFailed(currentResult(cardResult, cardsKey)));
+
   if (error) return <p className="dashboard-home__error">{error}</p>;
 
   const title = heading ?? welcomeTitle(user?.name);
-  if (accountsStatus === "ready" && !scopeKey) return <NoBankAccount title={title} subject="dashboard" />;
-  if (loading) return <DashboardHomeSkeleton title={title} phone={phone} />;
+  if (accountsStatus === "ready" && !scopeKey && !awaiting) return <NoBankAccount title={title} subject="dashboard" />;
+  if (loading) return <DashboardHomeSkeleton title={title} phone={phone} personal={!isBusinessHolder(user)} awaiting={awaiting} />;
 
   if (!summary?.account) return <NoBankAccount title={title} subject="dashboard" />;
 
   const { account, totalIncome, totalExpense, categoryExpenses } = summary;
   // O Dashboard usa o escopo da conta do cabeçalho. Conta sem conexão
   // (por exemplo, manual) não representa a opção de todos os bancos.
-  const allCards = cardResult?.key === cardsKey
+  const allCards = currentResult(cardResult, cardsKey)
     ? cardResult.cards ?? (summary.activeCard ? [summary.activeCard] : [])
     : [];
   const availableCards = scopeQuery.bankAccountId
@@ -275,7 +284,7 @@ export default function DashboardHome({ heading } = {}) {
   return (
     <div className="dashboard-home">
       <div className="dashboard-home__header">
-        <SectionHeading title={title} level={1} />
+        <SectionHeading title={title} level={1} status={<BankSyncStatus />} />
 
         {isCardView && (
           <div className="dashboard-home__account-controls">

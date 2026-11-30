@@ -15,7 +15,7 @@ function resultMessage(result) {
 // Usa sempre o banco escolhido no seletor global, nunca o cartão escolhido em Cartões, que é uma
 // seleção só daquela aba.
 export default function BalanceSyncButton() {
-  const { effectiveScope, bumpDataRefresh } = useAccount();
+  const { effectiveScope, refreshData } = useAccount();
   const [state, setState] = useState(null); // { connectionId, status: "loading" | "done" | "error", message }
   const timerRef = useRef(null);
 
@@ -33,7 +33,7 @@ export default function BalanceSyncButton() {
     try {
       const result = await syncConnectionBalance(connectionId);
       setState({ connectionId, status: "done", message: resultMessage(result), partial: result?.failed > 0 });
-      bumpDataRefresh();
+      refreshData();
     } catch (err) {
       setState({ connectionId, status: "error", message: err.message || "Não foi possível atualizar o saldo agora." });
     }

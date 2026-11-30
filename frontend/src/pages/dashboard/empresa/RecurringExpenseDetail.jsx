@@ -16,6 +16,8 @@ import "./BusinessModule.css";
 import "./RegistryList.css";
 import "./RecordDetail.css";
 import "./RecurringExpenses.css";
+import { currentResult, failedRefresh, refreshKeyOf } from "../../../utils/refreshKey.js";
+import useReportRefreshFailure from "../../../hooks/useRefreshFailure.js";
 
 const PAGE_SIZE = 25;
 
@@ -27,8 +29,9 @@ export default function RecurringExpenseDetail() {
   const [retry, setRetry] = useState(0);
   const [page, setPage] = useState(1);
   const syncKey = connections.map((c) => `${c.id}:${c.lastSyncedAt ?? ""}:${c.status}`).sort().join("|");
-  const key = `${recurringId}|${dataRefreshKey}|${syncKey}|${retry}`;
-  const ready = result?.key === key ? result : null;
+  const key = refreshKeyOf(`${recurringId}|${retry}`, `${dataRefreshKey}|${syncKey}`);
+  const ready = currentResult(result, key);
+  useReportRefreshFailure(Boolean(ready?.refreshError || (ready?.error && ready.error !== "Despesa recorrente não encontrada.")));
   const data = ready?.data;
   const expense = data?.expense;
   usePageTitle(expense?.name ?? "Despesa recorrente");
@@ -39,7 +42,8 @@ export default function RecurringExpenseDetail() {
       .then((value) => setResult({ key, data: value, error: "" }))
       .catch((err) => {
         if (controller.signal.aborted || isAbortError(err)) return;
-        setResult({ key, data: null, error: err.status === 404 ? "Despesa recorrente não encontrada." : err.message || "Não foi possível carregar a despesa recorrente." });
+        const failure = { key, data: null, error: err.status === 404 ? "Despesa recorrente não encontrada." : err.message || "Não foi possível carregar a despesa recorrente." };
+        setResult((prev) => (err.status === 404 ? failure : failedRefresh(prev, failure)));
       });
     return () => controller.abort();
   }, [key, recurringId]);

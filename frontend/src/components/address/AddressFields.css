@@ -1,0 +1,63 @@
+.address-fields {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 1.25rem 0.75rem;
+  min-width: 0;
+}
+
+.address-fields__field {
+  min-width: 0;
+}
+
+.address-fields__field input,
+.address-fields__field select {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.address-fields__field--full,
+.address-fields__field--cep {
+  grid-column: 1 / -1;
+}
+
+.address-fields__field--cep input {
+  max-width: calc(50% - 0.375rem);
+}
+
+.address-fields__field--number {
+  grid-column: span 2;
+}
+
+.address-fields__field--complement,
+.address-fields__field--city {
+  grid-column: span 4;
+}
+
+.address-fields__field--state {
+  grid-column: span 2;
+}
+
+.address-fields__status:empty {
+  display: none;
+}
+
+.address-fields select.address-fields__select {
+  cursor: pointer;
+  appearance: none;
+  padding-right: 2.25rem;
+  background-image:
+    linear-gradient(45deg, transparent 50%, currentColor 50%),
+    linear-gradient(135deg, currentColor 50%, transparent 50%);
+  background-position:
+    calc(100% - 1.15rem) 50%,
+    calc(100% - 0.8rem) 50%;
+  background-size: 0.35rem 0.35rem;
+  background-repeat: no-repeat;
+}
+
+@media (max-width: 30em) {
+  .address-fields__field--cep input {
+    max-width: none;
+  }
+}

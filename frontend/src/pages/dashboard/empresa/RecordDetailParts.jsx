@@ -2,6 +2,9 @@ import { MobileDisclosure } from "../../../components/ui/MobileViews/MobileViews
 import usePhoneLayout from "../../../hooks/usePhoneLayout.js";
 import { useEffect, useId, useState } from "react";
 import { isAbortError } from "../../../api/client.js";
+import { useAccount } from "../../../context/AccountContext.jsx";
+import useReportRefreshFailure from "../../../hooks/useRefreshFailure.js";
+import { currentResult, failedRefresh, refreshKeyOf, resultFailed } from "../../../utils/refreshKey.js";
 import { payeeAccountTypeLabel, pixKeyTypeLabel } from "../../../utils/employees.js";
 import { applyMask, CNPJ_MASK, CPF_MASK } from "../../../utils/masks.js";
 
@@ -180,38 +183,43 @@ export function monthLabel(key) {
 // identificado pelo banco (o único valor pago exibido). A marcação manual é só status. A gravação
 // envia o mês exibido; se o mês virou, o servidor recusa e o estado é recarregado.
 export function usePaymentMonth(payeeId, load, save) {
+  const { dataRefreshKey } = useAccount();
+  const key = refreshKeyOf(payeeId, dataRefreshKey);
   const [result, setResult] = useState(null);
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
-  const state = result?.key === payeeId ? result.data : null;
+  const [actionError, setActionError] = useState(null);
+  const shown = currentResult(result, key);
+  const state = shown?.data ?? null;
+  useReportRefreshFailure(resultFailed(shown));
 
   useEffect(() => {
     const controller = new AbortController();
     load(payeeId, { signal: controller.signal })
-      .then((data) => setResult({ key: payeeId, data }))
+      .then((data) => setResult({ key, data }))
       .catch((err) => {
         if (controller.signal.aborted || isAbortError(err)) return;
-        setResult({ key: payeeId, data: null });
-        setError(err.message || "Não foi possível carregar o pagamento do mês.");
+        setResult((prev) => failedRefresh(prev, { key, data: null, failed: true,
+          message: err.message || "Não foi possível carregar o pagamento do mês." }));
       });
     return () => controller.abort();
-  }, [payeeId, load]);
+  }, [key, payeeId, load]);
 
   async function toggle(paid) {
     if (!state || saving) return;
     setSaving(true);
-    setError("");
+    setActionError(null);
     try {
-      setResult({ key: payeeId, data: await save(payeeId, { referenceMonth: state.referenceMonth, paid }) });
+      setResult({ key, data: await save(payeeId, { referenceMonth: state.referenceMonth, paid }) });
     } catch (err) {
-      setError(err.message || "Não foi possível salvar.");
-      if (err.status === 409) load(payeeId).then((data) => setResult({ key: payeeId, data })).catch(() => {});
+      setActionError({ payeeId, text: err.message || "Não foi possível salvar." });
+      if (err.status === 409) load(payeeId).then((data) => setResult({ key, data })).catch(() => {});
     } finally {
       setSaving(false);
     }
   }
 
-  return { state, loaded: Boolean(result), saving, error, toggle };
+  const error = (actionError?.payeeId === payeeId ? actionError.text : "") || (shown?.failed ? shown.message : "");
+  return { state, loaded: Boolean(shown), saving, error, toggle };
 }
 
 // Origem do status, só quando acrescenta algo: marcação manual nunca aparece como confirmação do banco.

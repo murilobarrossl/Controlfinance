@@ -3,6 +3,7 @@ import Card from "../../ui/Card/Card.jsx";
 import Button from "../../ui/Button/Button.jsx";
 import Skeleton from "../../ui/Skeleton/Skeleton.jsx";
 import SectionHeading from "../../ui/SectionHeading/SectionHeading.jsx";
+import BankSyncStatus from "../BankSyncStatus/BankSyncStatus.jsx";
 import { useAccount } from "../../../context/AccountContext.jsx";
 import "./NoBankAccount.css";
 
@@ -19,34 +20,35 @@ const SUBJECTS = {
 };
 
 const NO_ACCOUNT = ["Nenhuma conta encontrada", "Os bancos conectados ainda não têm uma conta disponível para consulta."];
-const SYNCING = ["Sincronizando seus dados", "As informações aparecem aqui assim que o banco terminar de enviá-las."];
 const AUTHORIZING = ["Aguardando autorização do banco", "Conclua a autorização no banco para ver seus dados aqui."];
-const SYNC_FAILED = ["Não foi possível sincronizar seus dados", "Uma nova tentativa é feita automaticamente. Se persistir, conecte o banco novamente."];
+const AUTOMATIC_RETRY = "Uma nova tentativa é feita automaticamente.";
+const SYNC_FAILED = ["Não foi possível sincronizar seus dados", AUTOMATIC_RETRY];
+const SYNC_DELAYED = ["Sincronização atrasada", "As informações aparecem aqui assim que o banco terminar de enviá-las."];
+// Falha ou atraso são internos: a recuperação é automática, então não há "Conectar banco" nesses estados.
+const RECOVERING = new Set(["failed", "partial_failed", "delayed"]);
 
 export default function NoBankAccount({ title, subject = "dashboard" }) {
-  const { bankStatus: state, bumpDataRefresh } = useAccount();
-  const [emptyTitle, emptyText] = state === "syncing" ? SYNCING
-    : state === "failed" ? SYNC_FAILED
+  const { bankStatus: state } = useAccount();
+  const [emptyTitle, emptyText] = state === "failed" || state === "partial_failed" ? SYNC_FAILED
+    : state === "delayed" ? SYNC_DELAYED
     : state === "authorizing" ? AUTHORIZING
     : state === "connected" && subject !== "cards" ? NO_ACCOUNT
     : SUBJECTS[subject] ?? SUBJECTS.dashboard;
 
   return (
     <div className="bank-empty">
-      {title && <SectionHeading title={title} level={1} />}
-      {state === "loading" ? <Skeleton width="100%" height="9rem" />
+      {title && <SectionHeading title={title} level={1} status={<BankSyncStatus />} />}
+      {state === "loading" || state === "syncing" ? <Skeleton width="100%" height="9rem" />
         : state === "error" ? (
           <Card className="bank-empty__card">
             <p className="bank-empty__title" role="alert">Não foi possível carregar seus bancos</p>
-            <div className="bank-empty__actions">
-              <Button as="button" type="button" variant="outline" size="sm" onClick={bumpDataRefresh}>Tentar novamente</Button>
-            </div>
+            <p className="bank-empty__text">{AUTOMATIC_RETRY}</p>
           </Card>
         ) : (
           <Card className="bank-empty__card">
-            <p className="bank-empty__title" role={state === "syncing" ? "status" : undefined}>{emptyTitle}</p>
+            <p className="bank-empty__title">{emptyTitle}</p>
             <p className="bank-empty__text">{emptyText}</p>
-            {state !== "syncing" && (
+            {!RECOVERING.has(state) && (
               <div className="bank-empty__actions">
                 <Button as={Link} to="/conectar-banco" variant="primary" size="sm">Conectar banco</Button>
               </div>

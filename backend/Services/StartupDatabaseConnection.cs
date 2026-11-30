@@ -12,6 +12,10 @@ internal static class StartupDatabaseConnection
         else if (!connection.ShouldSerialize("Timeout"))
             connection.Timeout = 30;
 
+        // O Npgsql 10 passou a tentar criptografia GSSAPI antes do TLS; o Npgsql 8 não tentava e o Supabase não oferece.
+        if (!connection.ShouldSerialize("GSS Encryption Mode"))
+            connection.GssEncryptionMode = GssEncryptionMode.Disable;
+
         if (configuration.GetValue<int?>("Database:MaxPoolSize") is { } maxPool)
             connection.MaxPoolSize = maxPool;
         if (configuration.GetValue<int?>("Database:ConnectionIdleLifetimeSeconds") is { } idle)

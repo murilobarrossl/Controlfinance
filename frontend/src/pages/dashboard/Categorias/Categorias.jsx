@@ -8,6 +8,10 @@ import { isAbortError } from "../../../api/client.js";
 import { useAccount } from "../../../context/AccountContext.jsx";
 import NoBankAccount from "../../../components/dashboard/NoBankAccount/NoBankAccount.jsx";
 import SectionHeading from "../../../components/ui/SectionHeading/SectionHeading.jsx";
+import BankSyncStatus from "../../../components/dashboard/BankSyncStatus/BankSyncStatus.jsx";
+import useBankSync from "../../../hooks/useBankSync.js";
+import { currentResult, failedRefresh, refreshKeyOf, resultFailed } from "../../../utils/refreshKey.js";
+import useReportRefreshFailure from "../../../hooks/useRefreshFailure.js";
 import MonthNavigator from "../../../components/ui/MonthNavigator/MonthNavigator.jsx";
 import useMonthPeriod, { periodParams } from "../../../hooks/useMonthPeriod.js";
 import Skeleton from "../../../components/ui/Skeleton/Skeleton.jsx";
@@ -73,19 +77,23 @@ export default function Categorias() {
   const [searchParams, setSearchParams] = useSearchParams();
   const [categoryFromLink] = useState(() => searchParams.get("categoria"));
   const { scopeKey, scopeQuery, dataRefreshKey, accountsStatus } = useAccount();
+  const { awaiting } = useBankSync();
   const [result, setResult] = useState(null);
   const [aggregateResult, setAggregateResult] = useState(null);
   const period = useMonthPeriod(searchParams.get("mes"), searchParams.get("periodo"));
   const { range } = period;
-  const requestKey = `${scopeKey}|${dataRefreshKey}`;
-  const aggregateKey = `${requestKey}|${range.from}|${range.to}`;
-  const loading = accountsStatus !== "ready" || result?.key !== requestKey || aggregateResult?.key !== aggregateKey;
+  const requestKey = refreshKeyOf(scopeKey, dataRefreshKey);
+  const aggregateKey = refreshKeyOf(`${scopeKey}|${range.from}|${range.to}`, dataRefreshKey);
+  const shownCategories = currentResult(result, requestKey);
+  const shownAggregates = currentResult(aggregateResult, aggregateKey);
+  const loading = accountsStatus !== "ready" || !shownCategories || !shownAggregates;
   const categories = result?.categories ?? EMPTY_LIST;
-  const aggregates = aggregateResult?.key === aggregateKey ? aggregateResult.aggregates : null;
+  const aggregates = shownAggregates ? shownAggregates.aggregates : null;
   const error =
     accountsStatus === "error"
       ? "Não foi possível carregar as contas."
-      : (result?.key === requestKey && result.error) || (aggregateResult?.key === aggregateKey && aggregateResult.error) || "";
+      : shownCategories?.error || shownAggregates?.error || "";
+  useReportRefreshFailure(resultFailed(shownCategories) || resultFailed(shownAggregates));
   const phone = usePhoneLayout();
   const [view, setView] = useState("Lista");
   const [selectedCategory, setSelectedCategory] = useState(null);
@@ -114,7 +122,7 @@ export default function Categorias() {
 
     const controller = new AbortController();
     const { signal } = controller;
-    const key = `${scopeKey}|${dataRefreshKey}`;
+    const key = refreshKeyOf(scopeKey, dataRefreshKey);
 
     getCategories({ signal })
       .then((categoriesData) => {
@@ -123,11 +131,11 @@ export default function Categorias() {
       })
       .catch((err) => {
         if (signal.aborted || isAbortError(err)) return;
-        setResult({
+        setResult((prev) => failedRefresh(prev, {
           key,
           categories: EMPTY_LIST,
           error: err.message || "Não foi possível carregar as categorias.",
-        });
+        }));
       });
 
     return () => controller.abort();
@@ -138,7 +146,7 @@ export default function Categorias() {
 
     const controller = new AbortController();
     const { signal } = controller;
-    const key = `${scopeKey}|${dataRefreshKey}|${range.from}|${range.to}`;
+    const key = refreshKeyOf(`${scopeKey}|${range.from}|${range.to}`, dataRefreshKey);
 
     getTransactionAggregates(
       {
@@ -173,11 +181,11 @@ export default function Categorias() {
       })
       .catch((err) => {
         if (signal.aborted || isAbortError(err)) return;
-        setAggregateResult({
+        setAggregateResult((prev) => failedRefresh(prev, {
           key,
           aggregates: null,
           error: err.message || "Não foi possível carregar as categorias.",
-        });
+        }));
       });
 
     return () => controller.abort();
@@ -312,7 +320,7 @@ export default function Categorias() {
   const periodPhrase = `em ${period.label.toLowerCase()}`;
   const heading = (
     <header className="categorias__header">
-      <SectionHeading title="Categorias" level={1} />
+      <SectionHeading title="Categorias" level={1} status={<BankSyncStatus />} />
       <MonthNavigator period={period} onChange={changePeriod} />
     </header>
   );
@@ -327,7 +335,7 @@ export default function Categorias() {
       </div>
     );
   }
-  if (accountsStatus === "ready" && !scopeKey) return <NoBankAccount title="Categorias" subject="categories" />;
+  if (accountsStatus === "ready" && !scopeKey && !awaiting) return <NoBankAccount title="Categorias" subject="categories" />;
 
   const pageStart = (categoryPageSafe - 1) * CATEGORY_PAGE_SIZE + 1;
   const pageEnd = pageStart + pagedBreakdown.length - 1;

@@ -93,3 +93,5 @@ export function paymentFailureMessage(subject, payment, err) {
     err.message || "tente de novo."
   } Corrija e salve, ou configure depois no detalhe.`;
 }
+
+export const BANK_PENDING_TEXT = "Aguardando os dados do banco";

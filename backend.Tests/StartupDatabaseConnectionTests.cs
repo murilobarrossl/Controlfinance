@@ -50,6 +50,15 @@ public class StartupDatabaseConnectionTests
         Assert.Equal(timeout, result.Timeout);
     }
 
+    [Theory]
+    [InlineData("Host=example.invalid", GssEncryptionMode.Disable)]
+    [InlineData("Host=example.invalid;GSS Encryption Mode=Prefer", GssEncryptionMode.Prefer)]
+    public void Gss_desligado_por_padrao_e_valor_explicito_preservado(string connection, GssEncryptionMode expected)
+    {
+        var result = new NpgsqlConnectionStringBuilder(StartupDatabaseConnection.Configure(Config(connection)));
+        Assert.Equal(expected, result.GssEncryptionMode);
+    }
+
     [Fact]
     public void Configuracao_permite_ajustar_timeout()
     {

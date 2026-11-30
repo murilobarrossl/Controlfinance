@@ -30,7 +30,7 @@ public class BankAccountsController(AppDbContext db) : ApiControllerBase
     {
         var account = await db.BankAccounts
             .AsNoTracking()
-            .FirstOrDefaultAsync(b => b.Id == id && b.UserId == UserId);
+            .FirstOrDefaultAsync(b => b.Id == id && b.UserId == UserId && b.IsActive);
 
         if (account is null) return NotFound();
 
@@ -72,7 +72,6 @@ public class BankAccountsController(AppDbContext db) : ApiControllerBase
         var updated = await db.BankAccounts.Where(b => b.Id == id && b.UserId == UserId)
             .ExecuteUpdateAsync(s => s.SetProperty(b => b.IsDefault, true), ct);
         if (updated != 1) return NotFound();
-        await DefaultBankAccounts.ClearPendingAsync(db, UserId, ct);
 
         await tx.CommitAsync(ct);
         return NoContent();
@@ -86,7 +85,6 @@ public class BankAccountsController(AppDbContext db) : ApiControllerBase
         await DefaultBankAccounts.LockUserAsync(db, UserId, ct);
         await db.BankAccounts.Where(b => b.UserId == UserId && b.IsDefault)
             .ExecuteUpdateAsync(s => s.SetProperty(b => b.IsDefault, false), ct);
-        await DefaultBankAccounts.ClearPendingAsync(db, UserId, ct);
         await tx.CommitAsync(ct);
         return NoContent();
     }

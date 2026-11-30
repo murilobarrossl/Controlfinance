@@ -23,7 +23,8 @@ public class ConsentRecord
     /// <summary>Versão do texto aceito (ver LegalDocuments).</summary>
     public string Version { get; set; } = string.Empty;
 
-    /// <summary>Para conexão bancária: id da instituição na Polp. Nulo nos demais tipos.</summary>
+    /// <summary>Para conexão bancária: id da instituição na Polp. Para consentimento e revogação: a finalidade
+    /// (ConsentPurposes). Nulo nos demais tipos.</summary>
     public string? Reference { get; set; }
 
     public DateTime AcceptedAt { get; set; } = DateTime.UtcNow;
@@ -46,6 +47,9 @@ public static class ConsentKinds
     /// <summary>Consentimento específico (LGPD art. 8º, § 4º), sempre com a finalidade em Reference.
     /// Nunca é registrado pelo aviso de ciência.</summary>
     public const string SpecificConsent = "consent";
+    /// <summary>Revogação de um consentimento específico, com a mesma finalidade em Reference. É um registro novo:
+    /// o consentimento anterior nunca é alterado, então o histórico de concessões e revogações fica completo.</summary>
+    public const string ConsentWithdrawal = "consent_withdrawal";
 
     public static string Manifestation(string kind) => kind switch
     {
@@ -53,6 +57,13 @@ public static class ConsentKinds
         Privacy or PrivacyNotice or BankConnection => "ciencia",
         AdultDeclaration => "declaracao",
         SpecificConsent => "consentimento",
+        ConsentWithdrawal => "revogacao_de_consentimento",
         _ => "desconhecido",
     };
+}
+
+public static class ConsentPurposes
+{
+    /// <summary>Aviso mensal por e-mail (User.MonthlySummaryEnabled), opt-in em Privacidade e dados.</summary>
+    public const string MonthlySummaryEmail = "monthly_summary_email";
 }

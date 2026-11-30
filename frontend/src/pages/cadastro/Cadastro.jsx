@@ -1,5 +1,6 @@
 import usePhoneLayout from "../../hooks/usePhoneLayout.js";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { Link, useNavigate } from "react-router";
 import Button from "../../components/ui/Button/Button.jsx";
 import { EyeIcon, EyeSlashIcon } from "../../components/ui/icons/EyeIcons.jsx";
@@ -15,8 +16,9 @@ import "../../styles/auth-mobile.css";
 import usePageTitle from "../../hooks/usePageTitle.js";
 
 const ETAPAS = ["CPF/CNPJ", "Seus dados", "Senha de acesso"];
+const ETAPA_SENHA = 2;
 
-const ETAPA_DO_CAMPO = { document: 0, name: 1, email: 1, password: 2, confirmPassword: 2 };
+const ETAPA_DO_CAMPO = { document: 0, name: 1, email: 1, password: ETAPA_SENHA, confirmPassword: ETAPA_SENHA };
 
 function campoDoErroDoServidor(message = "") {
   const texto = message.toLowerCase();
@@ -26,6 +28,12 @@ function campoDoErroDoServidor(message = "") {
   if (texto.includes("senha")) return "password";
   return null;
 }
+
+const canCrossfadeSteps = () =>
+  typeof window.document.startViewTransition === "function"
+  && !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+let stepTransitionId = 0;
 
 function VoltarIcon() {
   return (
@@ -84,8 +92,24 @@ export default function RegisterPage() {
 
   function goToStep(next) {
     stepChanged.current = true;
-    setDirection(next > step ? "forward" : "back");
-    setStep(next);
+    const nextDirection = next > step ? "forward" : "back";
+    if (!canCrossfadeSteps()) {
+      setDirection(nextDirection);
+      setStep(next);
+      return;
+    }
+    const root = window.document.documentElement;
+    const id = ++stepTransitionId;
+    root.dataset.registerStep = nextDirection;
+    const transition = window.document.startViewTransition(() => {
+      flushSync(() => {
+        setDirection("crossfade");
+        setStep(next);
+      });
+    });
+    transition.finished.finally(() => {
+      if (id === stepTransitionId) delete root.dataset.registerStep;
+    });
   }
 
   function showError(message, field = null) {
@@ -128,7 +152,7 @@ export default function RegisterPage() {
       return;
     }
 
-    if (step < 2) {
+    if (step < ETAPA_SENHA) {
       goToStep(step + 1);
       return;
     }
@@ -313,7 +337,7 @@ export default function RegisterPage() {
               </>
             )}
 
-            {step === 2 && (
+            {step === ETAPA_SENHA && (
               <>
                 <input
                   type="email"
@@ -425,7 +449,7 @@ export default function RegisterPage() {
                 className="register__submit auth-submit"
                 disabled={submitting}
               >
-                {step < 2 ? "Continuar" : submitting ? "Criando conta..." : "Criar conta"}
+                {step < ETAPA_SENHA ? "Continuar" : submitting ? "Criando conta..." : "Criar conta"}
               </Button>
             </div>
           </div>

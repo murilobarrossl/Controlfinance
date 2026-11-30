@@ -1,14 +1,14 @@
 # Control Finance
 
 Aplicativo web de finanças pessoais: contas, transações, cartões de crédito e parcelas, com
-sincronização opcional via open finance (Polp). API em ASP.NET Core 8 (`backend/`) e frontend em
+sincronização opcional via open finance (Polp). API em ASP.NET Core 10 (`backend/`) e frontend em
 React + Vite (`frontend/`).
 
 ## Pré-requisitos
 
 | Ferramenta | Versão | Observação |
 |---|---|---|
-| [.NET SDK](https://dotnet.microsoft.com/download/dotnet/8.0) | 8.0 | o projeto usa `net8.0`; o runtime 8 precisa estar instalado |
+| [.NET SDK](https://dotnet.microsoft.com/download/dotnet/10.0) | 10.0 | o projeto usa `net10.0`; o runtime 10 precisa estar instalado |
 | [Node.js](https://nodejs.org/) | 20.19+ ou 22.12+ (o `frontend/.nvmrc` indica 22) | exigência do Vite 8 |
 | [PostgreSQL](https://www.postgresql.org/download/) | qualquer versão atual | porta 5432 |
 

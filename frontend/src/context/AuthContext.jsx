@@ -12,6 +12,7 @@ export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [status, setStatus] = useState("loading"); // loading | authenticated | anonymous | error
   const [sessionError, setSessionError] = useState(null);
+  const [loginNotice, setLoginNotice] = useState("");
 
   const sessionVersion = useRef(0);
   const pendingCheck = useRef(null);
@@ -19,6 +20,7 @@ export function AuthProvider({ children }) {
   const applySession = useCallback((data) => {
     sessionVersion.current += 1;
     setSessionError(null);
+    if (data?.user) setLoginNotice("");
     setCsrfToken(data?.csrfToken);
     setUser(data?.user ?? null);
     setCurrentUserId(data?.user?.id ?? null);
@@ -69,18 +71,23 @@ export function AuthProvider({ children }) {
     setUser(nextUser);
   }, []);
 
-  const logout = useCallback(() => {
+  // notice: aviso para a tela de login, só em memória (some ao recarregar), independente de qual redirecionamento
+  // chegue primeiro ao login.
+  const logout = useCallback((notice = "") => {
     sessionVersion.current += 1;
     clearSessionLocalData(getCurrentUserId());
     setSessionError(null);
     setCsrfToken(null);
     setUser(null);
     setStatus("anonymous");
+    setLoginNotice(typeof notice === "string" ? notice : "");
   }, []);
 
+  const clearLoginNotice = useCallback(() => setLoginNotice(""), []);
+
   const value = useMemo(
-    () => ({ user, status, sessionError, isAuthenticated: status === "authenticated", login, logout, updateUser, retrySession }),
-    [user, status, sessionError, login, logout, updateUser, retrySession],
+    () => ({ user, status, sessionError, isAuthenticated: status === "authenticated", login, logout, updateUser, retrySession, loginNotice, clearLoginNotice }),
+    [user, status, sessionError, login, logout, updateUser, retrySession, loginNotice, clearLoginNotice],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

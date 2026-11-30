@@ -11,9 +11,14 @@ import Button from "../../../components/ui/Button/Button.jsx";
 import SectionHeading from "../../../components/ui/SectionHeading/SectionHeading.jsx";
 import ConfirmDialog from "../../../components/ui/ConfirmDialog/ConfirmDialog.jsx";
 import DeleteAccountDialog from "./DeleteAccountDialog.jsx";
+import ProfileSettings from "./ProfileSettings.jsx";
 import "./Privacidade.css";
 import usePageTitle from "../../../hooks/usePageTitle.js";
 import { ChevronDownIcon } from "../../../components/ui/icons/FeatureIcons.jsx";
+import { MONTHLY_SUMMARY_CONSENT_VERSION } from "../../../legal/versions.js";
+
+const LOGOUT_ALL_SESSION_ENDED =
+  "Sua sessão já tinha terminado, então não foi possível confirmar o encerramento dos outros aparelhos. Entre de novo e repita em Privacidade e dados.";
 
 const SETTINGS = [
   { id: "data", label: "Seus dados", description: "Saiba quais informações são armazenadas e por quanto tempo." },
@@ -71,6 +76,9 @@ export default function Privacidade() {
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleteError, setDeleteError] = useState("");
   const [deleting, setDeleting] = useState(false);
+  const [loggingOutAll, setLoggingOutAll] = useState(false);
+  const [logoutAllError, setLogoutAllError] = useState("");
+  const loggingOutAllRef = useRef(false);
   const [dataPolicy, setDataPolicy] = useState(null);
 
   useEffect(() => {
@@ -95,7 +103,7 @@ export default function Privacidade() {
     e.preventDefault();
     setPrefsStatus("");
     try {
-      const updated = await updateNotificationPreferences(prefs);
+      const updated = await updateNotificationPreferences({ ...prefs, monthlySummaryConsentVersion: MONTHLY_SUMMARY_CONSENT_VERSION });
       updateUser(updated);
       setPrefsStatus("Preferências salvas.");
     } catch (err) {
@@ -114,10 +122,22 @@ export default function Privacidade() {
   }
 
   async function handleLogoutAll() {
+    if (loggingOutAllRef.current) return;
+    loggingOutAllRef.current = true;
+    setLoggingOutAll(true);
+    setLogoutAllError("");
     try {
       await logoutAllSessions();
-    } catch {
-      // mesmo se falhar, encerra a sessão deste navegador
+    } catch (err) {
+      loggingOutAllRef.current = false;
+      setLoggingOutAll(false);
+      if (err.status === 401) {
+        logout(LOGOUT_ALL_SESSION_ENDED);
+        navigate("/loginemail", { replace: true });
+        return;
+      }
+      setLogoutAllError("Não foi possível confirmar o encerramento de todas as sessões. Tente novamente.");
+      return;
     }
     logout();
     navigate("/loginemail", { replace: true });
@@ -174,6 +194,7 @@ export default function Privacidade() {
           </button>
 
       <PrivacySection id="data" active={activeSection === "data"} title="O que guardamos sobre você">
+        <ProfileSettings user={user} />
         <ul className="privacidade__list">
           <li><strong>Cadastro:</strong> nome, e-mail, senha (só em forma irreversível), fuso horário e o tipo de documento. O número do CPF/CNPJ não fica guardado, só um código de verificação gerado a partir dele.</li>
           <li><strong>Bancos conectados:</strong> contas, saldos, extrato (com horário, tipo da operação e, quando o banco informa, nome, banco e 4 últimos dígitos da conta da outra parte), dados de cartão, investimentos, caixinhas e os 4 últimos dígitos do número da conta, cifrados, enquanto a autorização no banco estiver ativa. Se ela expirar ou for revogada no banco, os dados deixam de ser usados e são apagados após 30 dias.{isBusinessHolder(user) ? " Inclui observações de saldo disponível com data do banco, sujeitas ao mesmo prazo do histórico bancário. Quando o banco informa o CPF ou a conta completa do destinatário de uma saída, guardamos só códigos derivados deles (HMAC com chave secreta e o identificador da sua empresa; não são anônimos), usados apenas para identificar pagamentos aos funcionários que você cadastrou. Pagamento identificado não significa obrigação quitada." :" Inclui contratos de empréstimo (produto, valores contratados, CET, parcelas, saldo devedor e vencimentos), quando você autoriza operações de crédito; são só informativos e não entram nos totais."}</li>
@@ -199,7 +220,7 @@ export default function Privacidade() {
             </li>
           )}
           <li><strong>Reserva de emergência e metas de economia:</strong> as metas (nome, valor-alvo e prazo) ficam na sua conta, nos nossos servidores, com nome e valor-alvo cifrados, até você removê-las em Investimentos ou excluir a conta; uma meta cujos investimentos vinculados vinham todos de um banco é apagada quando você o desconecta. Da reserva e das metas guardamos só quais investimentos você vinculou a cada uma, apagados junto com a conexão bancária ou a conta. Os valores vêm sempre dos saldos informados pelos bancos.</li>
-          <li><strong>Neste navegador:</strong> a conta selecionada no painel e uma conexão bancária em andamento, só para facilitar o uso. São apagados ao sair da conta.</li>
+          <li><strong>Cookies e armazenamento neste navegador:</strong> só o essencial para o painel funcionar. Um cookie de sessão, que mantém você conectado, não pode ser lido por scripts e expira em até 8 horas ou ao sair. No armazenamento do navegador ficam o identificador interno do usuário, a conta selecionada, uma conexão bancária em andamento e os avisos de investimentos dispensados, apagados ao sair da conta, e a posição na lista de Investimentos, apagada ao fechar a aba. Os logos das instituições são carregados dos servidores informados pela Polp, que recebem o seu IP. Não usamos cookies de publicidade nem ferramentas de análise ou rastreamento, por isso não há preferências de cookies a escolher.</li>
         </ul>
         <p className="privacidade__text">
           Detalhes, fornecedores envolvidos e prazos estão na{" "}
@@ -253,6 +274,8 @@ export default function Privacidade() {
               sem nomes nem valores.
             </span>
           </label>
+          {/* Mudou o texto do aviso mensal ou da nota abaixo, muda MONTHLY_SUMMARY_CONSENT_VERSION (o consentimento
+              registrado aponta para a versão exibida). */}
           <label>
             <input
               type="checkbox"
@@ -279,8 +302,8 @@ export default function Privacidade() {
       <PrivacySection id="export" active={activeSection === "export"} title="Cópia dos seus dados">
         <p className="privacidade__text">
           Baixe um arquivo com tudo que guardamos sobre você no servidor: cadastro, aceites, contas, lançamentos,
-          cartões, categorias, investimentos e caixinhas, reserva de emergência, metas, regras de
-          rendimento e, se existirem, registros de acesso.
+          cartões, categorias, investimentos e caixinhas, reserva de emergência, metas e, se existirem, regras de
+          rendimento informadas antes e registros de acesso.
         </p>
         <div className="privacidade__actions">
           <Button as="button" type="button" variant="outline" size="sm" onClick={handleExport}>
@@ -294,21 +317,23 @@ export default function Privacidade() {
         <p className="privacidade__text">
           Encerra o acesso em todos os aparelhos e navegadores onde você está conectado, inclusive este.
         </p>
-        <Button as="button" type="button" variant="outline" size="sm" onClick={handleLogoutAll}>
-          Sair de todos os aparelhos
-        </Button>
+        <div className="privacidade__actions">
+          <Button as="button" type="button" variant="outline" size="sm" onClick={handleLogoutAll} disabled={loggingOutAll}>
+            {loggingOutAll ? "Encerrando sessões..." : "Sair de todos os aparelhos"}
+          </Button>
+          {logoutAllError && <p className="privacidade__error" role="alert">{logoutAllError}</p>}
+        </div>
       </PrivacySection>
 
       <PrivacySection id="delete" active={activeSection === "delete"} title="Excluir conta" className="privacidade__danger">
         <p className="privacidade__text">
           Apaga de forma definitiva sua conta e tudo que está guardado nos nossos servidores: cadastro, aceites,
           bancos conectados, contas, lançamentos, cartões, categorias, investimentos e caixinhas importados,
-          reserva de emergência, metas de economia e regras de rendimento informadas{isBusinessHolder(user) ? ", além de funcionários, fornecedores, custos, marcações de pagamento e fechamentos de caixa" : ""}. Também solicitamos ao serviço de integração bancária a exclusão das suas
+          reserva de emergência, metas de economia e regras de rendimento informadas antes, se houver{isBusinessHolder(user) ? ", além de funcionários, fornecedores, custos, marcações de pagamento e fechamentos de caixa" : ""}. Também solicitamos ao serviço de integração bancária a exclusão das suas
           conexões bancárias. Não dá para desfazer.
         </p>
         <p className="privacidade__hint">
-          Cópias de segurança da hospedagem só deixam de conter seus dados quando expiram (o prazo está na Política
-          de Privacidade).{" "}
+          Cópias de segurança da hospedagem só deixam de conter seus dados quando expiram.{" "}
           {dataPolicy?.accessLogEnabled && "Os registros de acesso ficam até o fim do prazo legal. "}
           Se quiser uma cópia dos seus dados, baixe antes de excluir.
         </p>

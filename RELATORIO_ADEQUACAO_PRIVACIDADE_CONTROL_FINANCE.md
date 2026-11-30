@@ -764,3 +764,39 @@ Nenhum prazo foi fixado sem essa decisão.
 - Sem fundamento e prazo definidos, nada foi retido. Decidir com orientação jurídica se haverá retenção mínima (ex.: hash do e-mail, versões e datas) e por quanto tempo.
 
 **Limite técnico:** "entregue" significa aceito pela API do Resend. O app não recebe confirmação de chegada à caixa do destinatário (não há webhook de entrega configurado).
+
+## R. Endereço cadastral, consulta de CEP e cookies (27/11/2026)
+
+**Situação em 30/11/2026 (decisão do proprietário): coleta de endereço e celular adiada.** O cadastro e as configurações não pedem nem editam endereço ou celular; o backend não aceita esses campos no cadastro e não tem mais rotas para lê-los, gravá-los ou consultar CEP, então nenhuma consulta ao ViaCEP acontece. O e-mail é o único canal de comunicação; não há integração com SMS. O programa de brindes será definido no futuro. Ficam preservados para reuso, sem nenhuma rota que os acione: colunas cifradas (`Address*Encrypted`, `PhoneEncrypted`), `UserAddress`, `UserPhone`, `PostalCodeLookupService`, `PostalCodeRateLimit`, os DTOs e, no frontend, `AddressFields`, `usePostalCodeLookup`, `utils/address.js`, `utils/phone.js` e `api/address.js`. Dados já guardados: no banco de desenvolvimento, 0 endereços e 0 celulares (contagem de 30/11/2026); nenhum outro ambiente foi verificado. Se existirem, ficam cifrados, sem uso, na exportação e são apagados com a conta, até o proprietário decidir sobre a eliminação. As seções abaixo descrevem a implementação de 27/11 e valem como histórico enquanto a coleta estiver desativada.
+
+**Endereço (decisão do proprietário, 27/11/2026).** Obrigatório no cadastro de novas contas (CPF e CNPJ), usado só como dado cadastral do titular (execução de contrato, art. 7º, V), cifrado em todas as colunas, editável em Privacidade e dados, incluído na exportação e apagado com a conta. Contas antigas ficam sem endereço; nada é presumido.
+
+**Celular (decisão do proprietário, 27/11/2026, tornado opcional no mesmo dia).** Reintroduz um dado que a adequação de outubro tinha deixado de coletar (seção "Resumo"), agora como campo **opcional** no cadastro (CPF e CNPJ) e em Privacidade e dados, onde pode ser incluído, alterado ou removido. Quando informado: cifrado (`PhoneEncrypted`), validado no frontend e no backend (DDD válido + 9 + 8 dígitos), incluído na exportação (`cadastro.celular`) e apagado com a conta. Não existe envio de SMS, verificação por código nem uso para contato; um uso futuro para contato exige definir a finalidade, avaliar a base legal (inclusive se cabe consentimento) e atualizar a Política antes de ser implementado. Risco residual: um dado guardado sem uso funcional atual pesa contra o princípio da necessidade (art. 6º, III), atenuado por ser voluntário; a base declarada (execução de contrato) é frágil para um dado opcional sem uso e deve ser revista quando a finalidade for definida.
+
+**Consulta de CEP no ViaCEP (aprovada pelo proprietário em 27/11/2026).**
+- Finalidade: preencher rua, bairro, cidade e UF do endereço cadastral (execução de contrato). Os campos continuam editáveis, e com o serviço indisponível o usuário preenche manualmente.
+- Dados compartilhados: só o CEP. O navegador o envia ao backend (`POST /api/address/postal-code-lookup`, CEP no corpo, fora de URL e logs de acesso), e o backend consulta `viacep.com.br`. O ViaCEP vê o CEP e o IP do servidor do Control Finance; não recebe IP, navegador, nome, e-mail, número, complemento nem qualquer identificador do usuário.
+- Natureza do dado: um CEP pode corresponder a uma rua ou trecho dela; não é tratado como anônimo. Isolado, sem identificador, o risco de identificação pelo ViaCEP é baixo, mas não nulo.
+- Contrato: não há contrato específico com o ViaCEP; o uso segue as condições públicas do próprio serviço.
+- Não confirmado: local de processamento, retenção das consultas e eventuais registros mantidos pelo ViaCEP. Nenhuma garantia sobre isso foi assumida na Política.
+- Medidas de proteção:
+  - envio só pelo backend;
+  - cache em memória por instância (CEP e endereço público, 7 dias; "não encontrado", 1 dia), sem vínculo com conta;
+  - cache no navegador para não repetir consultas;
+  - logs só com status ou tipo de erro, nunca o CEP;
+  - limite de 30 consultas por 10 min (`PostalCodeRateLimit`), compartilhado entre instâncias no contador persistente da autenticação (`PersistentRateLimit`), por HMAC do usuário logado ou da origem de rede (IPv4 por endereço, IPv6 por /64), sem IP em claro, com avaliação de legítimo interesse em `docs/lgpd-legitimo-interesse.md`, seção 1.2;
+  - aviso junto ao campo CEP e seção 4 da Política.
+- Riscos residuais:
+  - prática do ViaCEP não verificada;
+  - dependência de serviço gratuito sem garantia de disponibilidade (atenuada pelo preenchimento manual);
+  - consulta no cadastro antes do aceite da Política (atenuada pelo aviso junto ao campo);
+  - cota compartilhada por quem está atrás de NAT/CGNAT no cadastro (só afeta o preenchimento automático).
+
+**Cookies e armazenamento do navegador (levantamento de 27/11/2026).**
+- Cookie: só `access_token` (sessão, httpOnly, `Path=/api`, Secure fora de dev, `SameSite` configurável, até 8 h). Essencial.
+- CSRF: token só em memória (`api/client.js`), sem cookie.
+- `localStorage`: `cf_current_user_id`, `selectedScope:{id}` (e o legado `selectedAccountId:{id}`), `pendingPolpIntegrationId`, `investmentsSyncNoteDismissed:{id}`, chaves legadas de metas/reserva (só leitura e importação). Apagados ao sair, exceto o legado de planejamento até ser importado.
+- `sessionStorage`: `investmentsListState:{id}` (filtros e rolagem de Investimentos), até fechar a aba.
+- Sem análise, publicidade, rastreamento, fontes ou scripts externos.
+- Requisição de terceiro no navegador: logos das instituições (`logo_url` da Polp, `referrerPolicy="no-referrer"`), que expõem IP e user agent a esses servidores e podem permitir cookies de terceiros deles. Em 27/11/2026 o `GET /institutions` público listava 209 instituições com logo em 86 servidores diferentes (bancos e CDNs). Servir os logos pelo backend foi aprovado sob a condição de ser compatível com as condições de uso da Polp; os Termos (polp.com.br/termos) não tratam de logos, cache ou repasse de imagens, exigem acesso "exclusivamente via canais de API documentados" (seção 9), e os logos são marcas das instituições. Sem confirmação, a mudança não foi feita; pendente de resposta da Polp.
+- Conclusão: tudo é necessário ao serviço pedido; não há escolha real, então não há banner de consentimento. Qualquer tecnologia opcional futura exige consentimento prévio real antes de ser ativada e atualização da Política.

@@ -72,7 +72,9 @@ builder.Services.AddScoped<SessionValidator>();
 builder.Services.AddScoped<AccessLogService>();
 builder.Services.AddSingleton<IEncryptionService, EncryptionService>();
 builder.Services.AddSingleton<RateLimitService>();
-builder.Services.AddInvestmentReadRateLimit(builder.Configuration);
+builder.Services.AddSingleton<PostalCodeRateLimit>();
+builder.Services.AddInvestmentReadRateLimit();
+builder.Services.AddApiRateLimit(builder.Configuration);
 builder.Services.AddUserOperationRateLimits();
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<IJobLock, PostgresJobLock>();
@@ -83,6 +85,12 @@ builder.Services.AddHttpClient<ReferenceRatesService>(c =>
 {
     c.BaseAddress = new Uri("https://api.bcb.gov.br/");
     c.Timeout = TimeSpan.FromSeconds(10);
+});
+// Consulta de CEP desativada (decisão do proprietário, 30/11/2026): sem rota que a chame; registro mantido para reuso.
+builder.Services.AddHttpClient<PostalCodeLookupService>(c =>
+{
+    c.BaseAddress = new Uri("https://viacep.com.br/");
+    c.Timeout = TimeSpan.FromSeconds(5);
 });
 builder.Services.AddHostedService<ScheduledEmailService>();
 builder.Services.AddHostedService<PendingDisconnectRetryService>();
@@ -291,6 +299,7 @@ builder.Services.AddSwaggerGen(c =>
 //  PIPELINE
 // ──────────────────────────────────────────
 var app = builder.Build();
+ApiRateLimit.WarnIfAbovePool(ApiRateLimit.Load(app.Configuration), app.Configuration.GetConnectionString("DefaultConnection") ?? "", app.Logger);
 
 // Diagnóstico explícito: não inicia o servidor/jobs e sai antes de migrations/backfills.
 if (args.Contains("--check-database", StringComparer.Ordinal))
@@ -413,7 +422,7 @@ var knownProxies = forwardedConfig.GetSection("KnownProxies").Get<string[]>() ??
 var knownNetworks = forwardedConfig.GetSection("KnownNetworks").Get<string[]>() ?? [];
 if (forwardedConfig.GetValue<bool>("TrustAllProxies"))
 {
-    forwardedHeadersOptions.KnownNetworks.Clear();
+    forwardedHeadersOptions.KnownIPNetworks.Clear();
     forwardedHeadersOptions.KnownProxies.Clear();
     app.Logger.LogWarning("ForwardedHeaders:TrustAllProxies ligado: X-Forwarded-For é aceito de qualquer origem; a aplicação não pode ser alcançável sem passar pelo proxy.");
 }
@@ -426,7 +435,7 @@ else
         var parts = network.Trim().Split('/');
         var prefix = System.Net.IPAddress.Parse(parts[0]);
         var fullLength = prefix.AddressFamily == System.Net.Sockets.AddressFamily.InterNetworkV6 ? 128 : 32;
-        forwardedHeadersOptions.KnownNetworks.Add(new Microsoft.AspNetCore.HttpOverrides.IPNetwork(
+        forwardedHeadersOptions.KnownIPNetworks.Add(new System.Net.IPNetwork(
             prefix, parts.Length == 2 ? int.Parse(parts[1]) : fullLength));
     }
     if (!app.Environment.IsDevelopment() && knownProxies.Length == 0 && knownNetworks.Length == 0)
@@ -508,7 +517,8 @@ if (app.Environment.IsDevelopment())
 app.UseAuthentication();
 app.UseCsrfProtection();
 app.UseAuthorization();
-// Depois da autenticação: o limite das leituras de Investimentos é por usuário, então precisa do "sub".
+// Depois da autenticação: os limites da API são por usuário ("sub"); sem sessão, pela origem já resolvida pelo
+// UseForwardedHeaders.
 app.UseRateLimiter();
 app.MapControllers();
 

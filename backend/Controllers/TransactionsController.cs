@@ -99,6 +99,7 @@ public class TransactionsController(AppDbContext db) : ApiControllerBase
     // Relatórios lista o histórico inteiro numa tabela: carregar tudo de uma vez pra filtrar no
     // cliente fica pesado à medida que o histórico cresce.
     [HttpGet("report")]
+    [EncryptedScan]
     public async Task<IActionResult> GetReport(
         [FromQuery] string? status,
         [FromQuery] string? type,
@@ -164,18 +165,36 @@ public class TransactionsController(AppDbContext db) : ApiControllerBase
 
         if (sortEncrypted)
         {
-            var all = await ProjectToDto(query).ToListAsync(ct);
-            if (!string.IsNullOrWhiteSpace(search))
-                all = all.Where(t => MatchesSearch(t.Name, search)).ToList();
-            totalCount = all.Count;
-            items = WithComputedFields(SortEncrypted(all, sortAmount, desc).Skip(offset).Take(pageSize).ToList(), today);
-
-            if (summary != "items")
+            // Todo o histórico continua entrando na ordenação e nos totais, mas a memória fica limitada ao que a
+            // página precisa: a varredura lê só as colunas da ordem e dos totais (o nome só quando ordena ou busca
+            // por ele), guarda as offset+pageSize primeiras na ordem de ReportScanOrder e o DTO completo vem
+            // depois, só para os ids da página. As duas leituras usam o mesmo snapshot.
+            await using var snapshot = db.Database.IsNpgsql()
+                ? await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.RepeatableRead, ct) : null;
+            var hasSearch = !string.IsNullOrWhiteSpace(search);
+            var rows = sortAmount && !hasSearch
+                ? query.Select(t => new ReportScanRow(t.Id, "", t.Amount, t.Type, t.DueDate, t.PolpMovementKind)).AsAsyncEnumerable()
+                : query.Select(t => new ReportScanRow(t.Id, t.Name, t.Amount, t.Type, t.DueDate, t.PolpMovementKind)).AsAsyncEnumerable();
+            var order = ReportScanOrder(sortAmount, desc);
+            var keep = (int)Math.Min((long)offset + pageSize, int.MaxValue);
+            var best = new PriorityQueue<ReportScanRow, ReportScanRow>(Comparer<ReportScanRow>.Create((a, b) => order.Compare(b, a)));
+            var sums = new ReportSums([]);
+            totalCount = 0;
+            await foreach (var row in rows.WithCancellation(ct))
             {
-                var sums = new ReportSums([]);
-                foreach (var t in all) sums.Add(t.DueDate, t.Type == nameof(TransactionType.Income), t.Amount, t.IsTransfer);
-                (totalIncome, totalExpense, dayTotals) = sums.Result();
+                if (hasSearch && !MatchesSearch(row.Name, search!)) continue;
+                totalCount++;
+                if (summary != "items")
+                    sums.Add(row.DueDate, row.Type == TransactionType.Income, row.Amount, TransferDetection.IsSelfTransfer(row.Kind));
+                if (best.Count < keep) best.Enqueue(row, row);
+                else if (order.Compare(row, best.Peek()) < 0) best.EnqueueDequeue(row, row);
             }
+            var pageIds = best.UnorderedItems.Select(e => e.Element).OrderBy(r => r, order)
+                .Skip(offset).Take(pageSize).Select(r => r.Id).ToList();
+            var byId = (await ProjectToDto(query.Where(t => pageIds.Contains(t.Id))).ToListAsync(ct)).ToDictionary(t => t.Id);
+            items = WithComputedFields(pageIds.Where(byId.ContainsKey).Select(id => byId[id]).ToList(), today);
+            if (summary != "items") (totalIncome, totalExpense, dayTotals) = sums.Result();
+            if (snapshot != null) await snapshot.CommitAsync(ct);
         }
         else if (!string.IsNullOrWhiteSpace(search))
         {
@@ -359,12 +378,19 @@ public class TransactionsController(AppDbContext db) : ApiControllerBase
 
     private static bool MatchesSearch(string name, string search) => TextSearch.Matches(name, search);
 
-    private static IEnumerable<TransactionDto> SortEncrypted(List<TransactionDto> items, bool amount, bool desc)
+    private sealed record ReportScanRow(Guid Id, string Name, decimal Amount, TransactionType Type, DateTime DueDate, PolpMovementKind Kind);
+
+    // Mesma ordem da antiga ordenação em memória: valor ou nome (pt-BR, sem diferenciar maiúsculas), na direção
+    // pedida, sempre desempatado por Id crescente, para a página ser idêntica entre execuções.
+    private static IComparer<ReportScanRow> ReportScanOrder(bool amount, bool desc)
     {
-        if (amount)
-            return (desc ? items.OrderByDescending(t => t.Amount) : items.OrderBy(t => t.Amount)).ThenBy(t => t.Id);
-        var comparer = StringComparer.Create(CultureInfo.GetCultureInfo("pt-BR"), ignoreCase: true);
-        return (desc ? items.OrderByDescending(t => t.Name, comparer) : items.OrderBy(t => t.Name, comparer)).ThenBy(t => t.Id);
+        var names = StringComparer.Create(CultureInfo.GetCultureInfo("pt-BR"), ignoreCase: true);
+        return Comparer<ReportScanRow>.Create((a, b) =>
+        {
+            var primary = amount ? a.Amount.CompareTo(b.Amount) : names.Compare(a.Name, b.Name);
+            if (desc) primary = -primary;
+            return primary != 0 ? primary : a.Id.CompareTo(b.Id);
+        });
     }
 
     [HttpGet("details")]

@@ -13,6 +13,8 @@ import { formatMonthLong } from "../../../utils/monthLabel.js";
 import { getMonthsWindow } from "../../../utils/monthlyTrend.js";
 import { PERIODS } from "../../../utils/periods.js";
 import { currentMonthStart, formatResult, monthParam } from "./cashFormat.js";
+import { currentResult, failedRefresh, refreshKeyOf, resultFailed } from "../../../utils/refreshKey.js";
+import useReportRefreshFailure from "../../../hooks/useRefreshFailure.js";
 
 const GRANULARITIES = [
   { key: "month", label: "Meses" },
@@ -48,7 +50,7 @@ export default function CashAnalysis({ hidden = false, scopeQuery, scopeKey, ref
   const period = PERIODS[granularity];
   const current = useMemo(() => period.current(offset), [period, offset]);
   const comparison = useMemo(() => period.previous(offset), [period, offset]);
-  const key = `${scopeKey}|${refreshKey}|${granularity}|${offset}`;
+  const key = refreshKeyOf(`${scopeKey}|${granularity}|${offset}`, refreshKey);
 
   useEffect(() => {
     if (!scopeKey) return;
@@ -61,12 +63,13 @@ export default function CashAnalysis({ hidden = false, scopeQuery, scopeKey, ref
       .then(([now, before]) => setResult({ key, now, before, error: "" }))
       .catch((err) => {
         if (signal.aborted || isAbortError(err)) return;
-        setResult({ key, now: null, before: null, error: err.message || "Não foi possível carregar a análise." });
+        setResult((prev) => failedRefresh(prev, { key, now: null, before: null, error: err.message || "Não foi possível carregar a análise." }));
       });
     return () => controller.abort();
   }, [key, scopeKey, scopeQuery, current, comparison]);
 
-  const ready = result?.key === key ? result : null;
+  const ready = currentResult(result, key);
+  useReportRefreshFailure(resultFailed(ready));
   const loading = !ready;
   const now = ready?.now;
   const before = ready?.before;

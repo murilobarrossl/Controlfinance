@@ -10,6 +10,10 @@ import NoBankAccount from "../../../components/dashboard/NoBankAccount/NoBankAcc
 import Card from "../../../components/ui/Card/Card.jsx";
 import Button from "../../../components/ui/Button/Button.jsx";
 import SectionHeading from "../../../components/ui/SectionHeading/SectionHeading.jsx";
+import BankSyncStatus from "../../../components/dashboard/BankSyncStatus/BankSyncStatus.jsx";
+import useBankSync from "../../../hooks/useBankSync.js";
+import { currentResult, failedRefresh, refreshKeyOf, resultFailed } from "../../../utils/refreshKey.js";
+import useReportRefreshFailure from "../../../hooks/useRefreshFailure.js";
 import StatusPill from "../../../components/ui/StatusPill/StatusPill.jsx";
 import Skeleton from "../../../components/ui/Skeleton/Skeleton.jsx";
 import LimitBar from "../../../components/dashboard/LimitBar/LimitBar.jsx";
@@ -58,12 +62,16 @@ function SummaryMetric({ label, value, warning = false, tone = "default", note }
 export default function Cartoes() {
   usePageTitle("Cartões");
   const { user } = useAuth();
-  const { connectors, connectionsStatus, noBankConnected } = useAccount();
-  const [data, setData] = useState(null);
-  const [loadError, setLoadError] = useState("");
+  const { connectors, connectionsStatus, noBankConnected, dataRefreshKey } = useAccount();
+  const { syncing } = useBankSync();
+  const [result, setResult] = useState(null);
   const [reloadKey, setReloadKey] = useState(0);
-  const [loadedKey, setLoadedKey] = useState(null);
-  const loading = loadedKey !== reloadKey;
+  const requestKey = refreshKeyOf(reloadKey, dataRefreshKey);
+  const shown = currentResult(result, requestKey);
+  const loading = !shown;
+  const data = shown?.data ?? null;
+  const loadError = shown?.error ?? "";
+  useReportRefreshFailure(resultFailed(shown));
   // O topo e os próximos vencimentos somam sempre todos os cartões; a seleção só abre o painel do
   // cartão e escolhe o extrato.
   const location = useLocation();
@@ -90,19 +98,15 @@ export default function Cartoes() {
     getCreditCardsOverview({ signal })
       .then((overview) => {
         if (signal.aborted) return;
-        setLoadError("");
-        setData(overview);
-        setLoadedKey(reloadKey);
+        setResult({ key: requestKey, data: overview, error: "" });
       })
       .catch((err) => {
         if (signal.aborted || isAbortError(err)) return;
-        setData(null);
-        setLoadError(err.message || "Não foi possível carregar os cartões.");
-        setLoadedKey(reloadKey);
+        setResult((prev) => failedRefresh(prev, { key: requestKey, data: null, error: err.message || "Não foi possível carregar os cartões." }));
       });
 
     return () => controller.abort();
-  }, [reloadKey, noBankConnected]);
+  }, [requestKey, noBankConnected]);
 
   const upcoming = useMemo(() => buildUpcoming(cards, dueItems), [cards, dueItems]);
 
@@ -127,7 +131,8 @@ export default function Cartoes() {
   const brandOf = (source) => cardBrand(source, connectorsMap);
 
   const walletOptions = phone ? cardPickerOptions(orderedCards, brandOf) : [];
-  const noCards = !loading && cards.length === 0;
+  const loadingView = loading || (syncing && !loadError && cards.length === 0 && dueItems.length === 0);
+  const noCards = !loadingView && cards.length === 0;
   const mobileView = showCategories ? "Categorias" : walletView;
   function chooseMobileView(next) {
     if (mobileView === "Extrato") setLastStatementId(selectedCard?.id);
@@ -148,7 +153,7 @@ export default function Cartoes() {
   const scopeNote = [scopeLabel, dataAge].filter(Boolean).join(" · ");
 
   const valueSkeleton = <Skeleton width="7rem" height="1.5rem" />;
-  const summaryValue = (value) => (loading ? valueSkeleton : formatCurrency(value));
+  const summaryValue = (value) => (loadingView ? valueSkeleton : formatCurrency(value));
 
   const usageLine = (() => {
     if (summary.usagePercent == null) return null;
@@ -203,7 +208,7 @@ export default function Cartoes() {
   if (!loading && loadError) {
     return (
       <div className="cartoes">
-        <SectionHeading title="Cartões" level={1} />
+        <SectionHeading title="Cartões" level={1} status={<BankSyncStatus />} />
         <div className="cartoes__load-error">
           <p className="cartoes__error" role="alert">{loadError}</p>
           <Button as="button" type="button" variant="outline" size="sm" onClick={reload}>
@@ -221,7 +226,7 @@ export default function Cartoes() {
 
   return (
     <div className="cartoes">
-      <SectionHeading title="Cartões" level={1} />
+      <SectionHeading title="Cartões" level={1} status={<BankSyncStatus />} />
 
       {phone ? (
         <ViewSelector label="Consultar cartões" options={["Cartão", "Extrato", "Resumo", "Categorias"]} value={mobileView} onChange={chooseMobileView} />
@@ -237,7 +242,7 @@ export default function Cartoes() {
         </div>
       </div>}
       {showCategories ? (
-        loading ? <Skeleton width="100%" height="12rem" /> : <CardCategories cards={cards} brandOf={brandOf} />
+        loadingView ? <Skeleton width="100%" height="12rem" /> : <CardCategories cards={cards} brandOf={brandOf} />
       ) : (!phone || mobileView === "Resumo" || noCards) && <>
       {noCards ? (
         <Card className="cartoes__empty">
@@ -253,19 +258,19 @@ export default function Cartoes() {
         </Card>
       ) : (
         <div className="cartoes__overview">
-          <dl className="cartoes__summary summary-dividers summary-dividers--four" aria-label="Resumo dos cartões" aria-busy={loading}>
+          <dl className="cartoes__summary summary-dividers summary-dividers--four" aria-label="Resumo dos cartões" aria-busy={loadingView}>
             <SummaryMetric
               label="Limite usado"
               value={summaryValue(summary.usedLimit)}
-              warning={!loading && summary.overLimitCards > 0}
-              note={!loading && usageLine}
+              warning={!loadingView && summary.overLimitCards > 0}
+              note={!loadingView && usageLine}
             />
             <SummaryMetric label="Limite disponível" value={summaryValue(summary.availableLimit)} />
             <SummaryMetric label="Fatura atual" value={summaryValue(summary.currentInvoice)} />
             <SummaryMetric
               label="Próximo vencimento"
               value={
-                loading
+                loadingView
                   ? valueSkeleton
                   : !summary.nextDue
                     ? "—"
@@ -273,16 +278,16 @@ export default function Cartoes() {
                       ? formatDueDay(summary.nextDue.date)
                       : formatDate(summary.nextDue.date)
               }
-              warning={!loading && summary.nextDue?.pastDue}
-              note={!loading && nextDueLine}
+              warning={!loadingView && summary.nextDue?.pastDue}
+              note={!loadingView && nextDueLine}
             />
           </dl>
-          <p className="cartoes__scope-note">{loading ? <Skeleton width="14rem" height="0.9rem" /> : scopeNote}</p>
+          <p className="cartoes__scope-note">{loadingView ? <Skeleton width="14rem" height="0.9rem" /> : scopeNote}</p>
         </div>
       )}
 
       <Section id="cartoes-vencimentos" title="Próximos vencimentos">
-        {loading ? (
+        {loadingView ? (
           <Skeleton width="100%" height="6rem" />
         ) : upcoming.length === 0 ? (
           <p className="cartoes__hint">Nenhuma fatura ou conta pendente por enquanto.</p>
@@ -310,7 +315,7 @@ export default function Cartoes() {
       </>}
 
       {phone && (mobileView === "Cartão" || mobileView === "Extrato") && !noCards && (
-        loading ? <Skeleton width="100%" height="12rem" /> : <>
+        loadingView ? <Skeleton width="100%" height="12rem" /> : <>
           {(orderedCards.length > 1 || !selectedCard) && <div className="wallet-choices" role="group" aria-label="Selecionar cartão">
             {!selectedCard && <p role="status">Cartão indisponível. Escolha outro cartão.</p>}
             {walletOptions.map((option) => (
@@ -333,12 +338,12 @@ export default function Cartoes() {
           id="cartoes-lista"
           title="Seus cartões"
           aside={
-            !loading && !selectedCard && (
+            !loadingView && !selectedCard && (
               <span className="cartoes__section-note">Clique em um cartão para ver detalhes e o extrato dele.</span>
             )
           }
         >
-          {loading ? (
+          {loadingView ? (
             <Skeleton width="100%" height="12rem" />
           ) : (
             <ul className="cartoes__tiles">{orderedCards.map((card) => renderCardTile(card))}</ul>
@@ -346,7 +351,7 @@ export default function Cartoes() {
         </Section>
       )}
 
-      {!loading && cards.length > 0 &&
+      {!loadingView && cards.length > 0 &&
         (selectedCard ? (
           (!phone || mobileView === "Extrato" || lastStatementId === selectedCard.id) &&
             <CardStatement hidden={phone && mobileView !== "Extrato"} key={selectedCard.id} card={selectedCard} getBrand={brandOf} />

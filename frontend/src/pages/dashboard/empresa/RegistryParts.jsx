@@ -1,4 +1,6 @@
 import { formatCurrency } from "../../../utils/financeMath.js";
+import Skeleton from "../../../components/ui/Skeleton/Skeleton.jsx";
+import { BANK_PENDING_TEXT } from "./payeePayment.js";
 
 export function SummaryItem({ label, value }) {
   return (
@@ -34,7 +36,7 @@ export function PaymentFilter({ label, options, value, onChange }) {
       <span className="visually-hidden">{label}</span>
       <select value={value} onChange={(e) => onChange(e.target.value)}>
         {options.map((o) => (
-          <option key={o.value} value={o.value}>
+          <option key={o.value} value={o.value} disabled={o.disabled}>
             {o.label}
           </option>
         ))}
@@ -63,7 +65,7 @@ export function PaymentStatusMark({ status }) {
 
 // Valor pago no mês = só o que o banco identificou. Marcação manual nunca gera valor: aparece como
 // não confirmado. Identificado mas desmarcado: valor esmaecido, com a origem na dica.
-export function PaidAmountCell({ status, amount }) {
+export function PaidAmountCell({ status, amount, pending = null }) {
   if (amount != null) {
     const unmarked = status == null;
     return (
@@ -78,5 +80,7 @@ export function PaidAmountCell({ status, amount }) {
   if (status === "Manual") {
     return <td data-label="Pago no mês" className="biz-table__numeric registry__paid-amount registry__paid-amount--unconfirmed">Não confirmado pelo banco</td>;
   }
+  if (pending === "syncing") return <td data-label="Pago no mês" className="biz-table__numeric"><Skeleton width="4.5rem" /></td>;
+  if (pending) return <td data-label="Pago no mês" className="biz-table__numeric registry__muted">{BANK_PENDING_TEXT}</td>;
   return <td data-label="Pago no mês" className="biz-table__numeric registry__muted">—</td>;
 }

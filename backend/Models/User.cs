@@ -73,4 +73,18 @@ public class User
     /// <summary>Fuso IANA do navegador do usuário, atualizado a cada login. Define o "hoje" de
     /// vencimentos e parcelas (ver UserClock).</summary>
     public string TimeZone { get; set; } = Services.UserClock.DefaultTimeZoneId;
+
+    /// <summary>Celular (11 dígitos), cifrado. Coleta desativada em 30/11/2026: nenhuma rota grava este campo; a coluna
+    /// fica para reuso e só guarda o que tiver sido informado antes.</summary>
+    public string? Phone { get; set; }
+
+    /// <summary>Endereço cadastral (empresa, no CNPJ), cifrado. Coleta desativada em 30/11/2026: nenhuma rota grava
+    /// estes campos; as colunas ficam para reuso e só guardam o que tiver sido informado antes.</summary>
+    public string? AddressPostalCode { get; set; }
+    public string? AddressStreet { get; set; }
+    public string? AddressNumber { get; set; }
+    public string? AddressComplement { get; set; }
+    public string? AddressDistrict { get; set; }
+    public string? AddressCity { get; set; }
+    public string? AddressState { get; set; }
 }

@@ -17,25 +17,30 @@ import { formatCurrency, formatDate, formatPercentage } from "../../../utils/fin
 import CardTransactionRow from "./CardTransactionRow.jsx";
 import "../Categorias/Categorias.css";
 import "./CardCategories.css";
+import { currentResult, failedRefresh, refreshKeyOf, resultFailed } from "../../../utils/refreshKey.js";
+import useReportRefreshFailure from "../../../hooks/useRefreshFailure.js";
 
 function useExpenses(query, refreshKey) {
-  const key = query && JSON.stringify([query, refreshKey]);
+  const filtersJson = query && JSON.stringify(query);
+  const key = filtersJson && refreshKeyOf(filtersJson, refreshKey);
   const [result, setResult] = useState(null);
   useEffect(() => {
     if (!key) return;
     const controller = new AbortController();
     const { signal } = controller;
-    const [filters] = JSON.parse(key);
+    const filters = JSON.parse(filtersJson);
     getCardCategoryExpenses(filters, { signal })
       .then((data) => {
         if (!signal.aborted) setResult({ key, data });
       })
       .catch((err) => {
-        if (!signal.aborted) setResult({ key, error: err.message || "Não foi possível carregar as despesas." });
+        if (!signal.aborted) setResult((prev) => failedRefresh(prev, { key, error: err.message || "Não foi possível carregar as despesas." }));
       });
     return () => controller.abort();
-  }, [key]);
-  return result?.key === key ? result : null;
+  }, [key, filtersJson]);
+  const shown = key ? currentResult(result, key) : null;
+  useReportRefreshFailure(resultFailed(shown));
+  return shown;
 }
 
 export default function CardCategories({ cards, brandOf }) {

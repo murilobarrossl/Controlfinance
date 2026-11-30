@@ -5,6 +5,8 @@ import { Link } from "react-router";
 import { getRecentTransactions } from "../../../api/transactions.js";
 import { isAbortError } from "../../../api/client.js";
 import Skeleton from "../../../components/ui/Skeleton/Skeleton.jsx";
+import { currentResult, failedRefresh, refreshKeyOf, resultFailed } from "../../../utils/refreshKey.js";
+import useReportRefreshFailure from "../../../hooks/useRefreshFailure.js";
 import MerchantLogo from "../../../components/ui/MerchantLogo/MerchantLogo.jsx";
 import StatusPill from "../../../components/ui/StatusPill/StatusPill.jsx";
 import CreditCardVisual from "../../../components/dashboard/CreditCardVisual/CreditCardVisual.jsx";
@@ -29,9 +31,9 @@ function formatShortDate(value) {
 }
 
 function RecentTransactions({ card, refreshKey }) {
-  const requestKey = `${card.id}|${refreshKey}`;
+  const requestKey = refreshKeyOf(card.id, refreshKey);
   const [result, setResult] = useState(null);
-  const loading = result?.key !== requestKey;
+  const loading = !currentResult(result, requestKey);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -42,10 +44,11 @@ function RecentTransactions({ card, refreshKey }) {
       })
       .catch((err) => {
         if (signal.aborted || isAbortError(err)) return;
-        setResult({ key: requestKey, items: [], error: err.message || "Não foi possível carregar os lançamentos." });
+        setResult((prev) => failedRefresh(prev, { key: requestKey, items: [], error: err.message || "Não foi possível carregar os lançamentos." }));
       });
     return () => controller.abort();
   }, [card.id, requestKey]);
+  useReportRefreshFailure(resultFailed(currentResult(result, requestKey)));
 
   if (loading) {
     return (

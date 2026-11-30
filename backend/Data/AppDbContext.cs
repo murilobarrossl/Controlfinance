@@ -100,6 +100,15 @@ public class AppDbContext : DbContext, IDataProtectionKeyContext
             e.Property(u => u.DocumentType).HasMaxLength(4);
             e.Property(u => u.DueRemindersEnabled).HasDefaultValue(true);
             e.Property(u => u.TimeZone).IsRequired().HasMaxLength(64).HasDefaultValue(UserClock.DefaultTimeZoneId);
+            // Sem HasMaxLength: o texto cifrado é maior que o original; o limite de cada campo fica em UserAddress/UserPhone.
+            e.Property(u => u.Phone).HasConversion(nullableTextConverter).HasColumnName("PhoneEncrypted");
+            e.Property(u => u.AddressPostalCode).HasConversion(nullableTextConverter).HasColumnName("AddressPostalCodeEncrypted");
+            e.Property(u => u.AddressStreet).HasConversion(nullableTextConverter).HasColumnName("AddressStreetEncrypted");
+            e.Property(u => u.AddressNumber).HasConversion(nullableTextConverter).HasColumnName("AddressNumberEncrypted");
+            e.Property(u => u.AddressComplement).HasConversion(nullableTextConverter).HasColumnName("AddressComplementEncrypted");
+            e.Property(u => u.AddressDistrict).HasConversion(nullableTextConverter).HasColumnName("AddressDistrictEncrypted");
+            e.Property(u => u.AddressCity).HasConversion(nullableTextConverter).HasColumnName("AddressCityEncrypted");
+            e.Property(u => u.AddressState).HasConversion(nullableTextConverter).HasColumnName("AddressStateEncrypted");
 
             e.Property(u => u.PasswordHash).IsRequired();
         });
