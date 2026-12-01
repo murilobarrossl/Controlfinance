@@ -65,22 +65,33 @@ export function PaymentStatusMark({ status }) {
 
 // Valor pago no mês = só o que o banco identificou. Marcação manual nunca gera valor: aparece como
 // não confirmado. Identificado mas desmarcado: valor esmaecido, com a origem na dica.
-export function PaidAmountCell({ status, amount, pending = null }) {
+export function paidAmountView({ status, amount, pending = null }) {
   if (amount != null) {
     const unmarked = status == null;
+    return { kind: unmarked ? "unmarked" : "bank", amount, title: unmarked ? "Identificado pelo banco, desmarcado por você" : "Identificado pelo banco" };
+  }
+  if (status === "Manual") return { kind: "unconfirmed", text: "Não confirmado pelo banco" };
+  if (pending === "syncing") return { kind: "syncing" };
+  if (pending) return { kind: "pending", text: BANK_PENDING_TEXT };
+  return { kind: "none" };
+}
+
+export function PaidAmountCell({ status, amount, pending = null }) {
+  const view = paidAmountView({ status, amount, pending });
+  if (view.kind === "bank" || view.kind === "unmarked") {
     return (
       <td data-label="Pago no mês"
-        className={`biz-table__numeric registry__paid-amount${unmarked ? " registry__paid-amount--unmarked" : ""}`}
-        title={unmarked ? "Identificado pelo banco, desmarcado por você" : "Identificado pelo banco"}
+        className={`biz-table__numeric registry__paid-amount${view.kind === "unmarked" ? " registry__paid-amount--unmarked" : ""}`}
+        title={view.title}
       >
-        {formatCurrency(amount)}
+        {formatCurrency(view.amount)}
       </td>
     );
   }
-  if (status === "Manual") {
-    return <td data-label="Pago no mês" className="biz-table__numeric registry__paid-amount registry__paid-amount--unconfirmed">Não confirmado pelo banco</td>;
+  if (view.kind === "unconfirmed") {
+    return <td data-label="Pago no mês" className="biz-table__numeric registry__paid-amount registry__paid-amount--unconfirmed">{view.text}</td>;
   }
-  if (pending === "syncing") return <td data-label="Pago no mês" className="biz-table__numeric"><Skeleton width="4.5rem" /></td>;
-  if (pending) return <td data-label="Pago no mês" className="biz-table__numeric registry__muted">{BANK_PENDING_TEXT}</td>;
+  if (view.kind === "syncing") return <td data-label="Pago no mês" className="biz-table__numeric"><Skeleton width="4.5rem" /></td>;
+  if (view.kind === "pending") return <td data-label="Pago no mês" className="biz-table__numeric registry__muted">{view.text}</td>;
   return <td data-label="Pago no mês" className="biz-table__numeric registry__muted">—</td>;
 }

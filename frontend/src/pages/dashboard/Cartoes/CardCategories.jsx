@@ -1,8 +1,7 @@
 import usePhoneLayout from "../../../hooks/usePhoneLayout.js";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useLocation, useSearchParams } from "react-router";
 import { getCardCategoryExpenses } from "../../../api/creditCards.js";
-import { ChevronDownIcon } from "../../../components/ui/icons/FeatureIcons.jsx";
 import Pager from "../../../components/ui/Pager/Pager.jsx";
 import { useAccount } from "../../../context/AccountContext.jsx";
 import CategoryDonutChart from "../../../components/charts/CategoryDonutChart.jsx";
@@ -15,6 +14,13 @@ import { cardPickerOptions } from "../../../utils/cardBrand.js";
 import { donutSliceColors } from "../../../utils/categoryColors.js";
 import { formatCurrency, formatDate, formatPercentage } from "../../../utils/financeMath.js";
 import CardTransactionRow from "./CardTransactionRow.jsx";
+import PeriodPicker from "../../../components/mobile/PeriodPicker/PeriodPicker.jsx";
+import Money from "../../../components/mobile/Money/Money.jsx";
+import StateBlock from "../../../components/mobile/StateBlock/StateBlock.jsx";
+import ListRow, { ListRowSkeleton, RowGroup, RowList } from "../../../components/mobile/ListRow/ListRow.jsx";
+import CategoryIcon from "../../../components/ui/CategoryIcon/CategoryIcon.jsx";
+import { CardTransactionRowMobile } from "./CartoesMobileParts.jsx";
+import { ListPager } from "../../../components/mobile/ListControls/ListControls.jsx";
 import "../Categorias/Categorias.css";
 import "./CardCategories.css";
 import { currentResult, failedRefresh, refreshKeyOf, resultFailed } from "../../../utils/refreshKey.js";
@@ -45,7 +51,6 @@ function useExpenses(query, refreshKey) {
 
 export default function CardCategories({ cards, brandOf }) {
   const phone = usePhoneLayout();
-  const categoryMenu = useRef(null);
   const [params, setParams] = useSearchParams();
   const location = useLocation();
   const { dataRefreshKey } = useAccount();
@@ -114,7 +119,61 @@ export default function CardCategories({ cards, brandOf }) {
   const options = cardPickerOptions(cards, brandOf);
   if (cardId && !available) options.unshift({ value: cardId, title: "Cartão indisponível" });
 
-  if (!cards.length) return <p className="cartoes__hint">Nenhum cartão sincronizado.</p>;
+  if (!cards.length) return phone ? <StateBlock title="Nenhum cartão sincronizado." /> : <p className="cartoes__hint">Nenhum cartão sincronizado.</p>;
+
+  const rowMeta = (t) => {
+    const option = options.find((o) => o.value === t.bankAccountId);
+    return [formatDate(t.dueDate), option?.title, option?.subtitle].filter(Boolean).join(" · ");
+  };
+
+  if (phone) {
+    return (
+      <section className="cartoes-m__categories" aria-label="Categorias dos cartões">
+        <div className="cartoes-m__controls">
+          <CardPicker id="categorias-cartao" ariaLabel="Filtrar por cartão" value={cardId}
+            options={[{ value: "", title: "Todos os cartões" }, ...options]}
+            onChange={changeCard} />
+          <PeriodPicker period={period} onChange={changePeriod} />
+        </div>
+        {!available ? <StateBlock title="Cartão indisponível neste perfil." />
+          : !ready ? <ListRowSkeleton count={4} dense />
+          : ready.error ? <StateBlock tone="error" role="alert" title={ready.error} />
+          : !ready.categories.length ? <StateBlock title={`Nenhuma despesa em ${period.label.toLowerCase()}.`} />
+          : <>
+            <div className="cartoes-m__list">
+              <RowList dense>
+                {ready.categories.map((c) => (
+                  <ListRow
+                    key={c.name}
+                    leading={<CategoryIcon name={c.name} color={c.color} />}
+                    title={c.name}
+                    subtitle={`${formatPercentage(c.percentage)} das despesas`}
+                    value={<Money value={c.value} />}
+                    selected={activeName === c.name}
+                    onClick={() => toggle(c.name)}
+                  />
+                ))}
+              </RowList>
+            </div>
+            {active && (
+              <RowGroup title={active.name} action={<Money value={active.value} />} className="cartoes-m__panel cartoes-m__category">
+                {details?.error ? <StateBlock tone="error" role="alert" title={details.error} />
+                  : !pageData ? <ListRowSkeleton count={4} dense />
+                  : <>
+                    <RowList dense>
+                      {pageData.items.map((t) => (
+                        <CardTransactionRowMobile key={t.id} transaction={t} meta={rowMeta(t)} fromCardCategories />
+                      ))}
+                    </RowList>
+                    <ListPager label="Páginas dos lançamentos da categoria" page={pageData.page} totalPages={pageData.totalPages} totalCount={pageData.totalCount}
+                      countLabel={pageData.totalCount === 1 ? "lançamento" : "lançamentos"} onChange={changePage} />
+                  </>}
+              </RowGroup>
+            )}
+          </>}
+      </section>
+    );
+  }
   return (
     <section className="categorias card-categories" aria-label="Categorias dos cartões">
       <div className="categorias__period">
@@ -130,22 +189,10 @@ export default function CardCategories({ cards, brandOf }) {
         : <>
           <div className="card-categories__distribution">
             <div className="card-categories__chart">
-              <CategoryDonutChart height={phone ? 152 : 224} data={ready.categories} showLegend={false} formatValue={formatCurrency}
+              <CategoryDonutChart height={224} data={ready.categories} showLegend={false} formatValue={formatCurrency}
                 centerLabel={formatCurrency(ready.total)} onSliceClick={toggle} />
             </div>
-            {phone ? (
-              <details className="mobile-disclosure card-categories__choices" ref={categoryMenu}>
-                <summary>
-                  <span>{active ? `${active.name} · ${formatPercentage(active.percentage)}` : "Selecionar categoria"}</span>
-                  <ChevronDownIcon />
-                </summary>
-                <CategoryList data={ready.categories} activeName={activeName} onSelect={(name) => {
-                  toggle(name);
-                  categoryMenu.current.open = false;
-                  categoryMenu.current.querySelector("summary").focus();
-                }} />
-              </details>
-            ) : <CategoryList data={ready.categories} activeName={activeName} onSelect={toggle} />}
+            <CategoryList data={ready.categories} activeName={activeName} onSelect={toggle} />
           </div>
           {active && <section className="categorias__section" aria-label={active.name}>
             <header className="categorias__section-head">
@@ -156,11 +203,9 @@ export default function CardCategories({ cards, brandOf }) {
               : !pageData ? <Skeleton width="100%" height="6rem" />
               : <>
                 <ul className="cartoes__rows">
-                  {pageData.items.map((t) => {
-                    const option = options.find((o) => o.value === t.bankAccountId);
-                    const meta = [formatDate(t.dueDate), option?.title, option?.subtitle].filter(Boolean).join(" · ");
-                    return <CardTransactionRow key={t.id} transaction={t} meta={meta} fromCardCategories />;
-                  })}
+                  {pageData.items.map((t) => (
+                    <CardTransactionRow key={t.id} transaction={t} meta={rowMeta(t)} fromCardCategories />
+                  ))}
                 </ul>
                 <Pager page={pageData.page} totalPages={pageData.totalPages} totalCount={pageData.totalCount}
                   countLabel={pageData.totalCount === 1 ? "lançamento" : "lançamentos"}

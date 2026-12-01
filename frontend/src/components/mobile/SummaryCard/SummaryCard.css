@@ -1,0 +1,116 @@
+.m-summary {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--m-space-3);
+  margin: 0;
+}
+
+.m-summary-card {
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: var(--m-space-2);
+  min-width: 0;
+  padding: var(--m-space-3) var(--m-space-3) 0.875rem 0.875rem;
+  border: 0;
+  border-radius: var(--m-radius-card);
+  background: var(--m-sheen), var(--m-surface-1);
+  box-shadow: var(--m-highlight);
+  color: inherit;
+  font: inherit;
+  text-align: start;
+}
+
+.m-summary-card--action {
+  justify-content: flex-start;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform var(--m-duration-fast) var(--m-ease);
+}
+
+.m-summary-card--action:active {
+  transform: scale(0.985);
+}
+
+.m-summary-card--action:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+.m-summary-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--m-space-2);
+}
+
+.m-summary-card__head svg {
+  flex-shrink: 0;
+  width: 0.875rem;
+  height: 0.875rem;
+  color: var(--color-text-tertiary);
+  transform: rotate(-90deg);
+}
+
+.m-summary-card__label {
+  color: var(--color-text-secondary);
+  font-size: var(--m-font-caption);
+  line-height: var(--m-leading-snug);
+  text-wrap: balance;
+}
+
+.m-summary-card__value {
+  min-width: 0;
+  margin: 0;
+}
+
+.m-summary-card__count,
+.m-summary-card__value .money {
+  color: var(--color-text-primary);
+  font-size: clamp(0.875rem, 11.5cqi, 1.125rem);
+  font-weight: 600;
+  line-height: var(--m-leading-snug);
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+}
+
+.m-summary-card__value .money {
+  flex-wrap: wrap;
+  white-space: normal;
+}
+
+.m-summary-card__value .money--long {
+  font-size: clamp(0.8125rem, 10cqi, 1.125rem);
+}
+
+.m-summary-card__value .money > span {
+  white-space: nowrap;
+}
+
+.m-summary-card__outside {
+  color: var(--color-text-tertiary);
+  font-size: var(--m-font-meta);
+  line-height: var(--m-leading-snug);
+}
+
+.m-summary .money {
+  animation: m-summary-reveal 360ms var(--m-ease) both;
+}
+
+@keyframes m-summary-reveal {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .m-summary-card--action {
+    transition: none;
+  }
+
+  .m-summary .money {
+    animation: none;
+  }
+}

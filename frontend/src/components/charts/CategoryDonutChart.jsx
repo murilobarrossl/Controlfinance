@@ -13,6 +13,7 @@ export default function CategoryDonutChart({
   centerLabel,
   centerCaption = "Total",
   palette,
+  innerRadius = "66%",
 }) {
   const phone = usePhoneLayout();
   const format = (value) => (formatValue ? formatValue(value) : value);
@@ -30,7 +31,7 @@ export default function CategoryDonutChart({
               data={data}
               dataKey="value"
               nameKey="name"
-              innerRadius="66%"
+              innerRadius={innerRadius}
               outerRadius="96%"
               // Com uma fatia só, o espaçamento abria um "corte" na rosca que parecia dado faltando.
               paddingAngle={data.length > 1 ? 2 : 0}

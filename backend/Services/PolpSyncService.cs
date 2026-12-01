@@ -68,6 +68,8 @@ public class PolpSyncService(
                     .SetProperty(p => p.UpdatedAt, now), ct);
             if (updated > 0 && PolpAuthorizationEnd.IsEnded(remote.Status))
                 await PolpAuthorizationEnd.SuspendAsync(db, now, ct, local.Id);
+            if (updated > 0 && current.Status != remote.Status)
+                await DataChanges.SignalAsync(db, current.UserId, ct);
 
             return updated > 0 && remote.Status == AuthorisedStatus && !current.SyncedLocally;
         }, ct);
@@ -446,6 +448,7 @@ public class PolpSyncService(
                 .SetProperty(p => p.UpdatedAt, syncedAt), ct);
         if (updated == 0) throw new IntegrationGoneException();
 
+        await DataChanges.SignalAsync(db, userId, ct);
         return true;
     }
 

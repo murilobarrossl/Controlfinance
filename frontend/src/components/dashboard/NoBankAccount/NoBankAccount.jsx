@@ -5,6 +5,8 @@ import Skeleton from "../../ui/Skeleton/Skeleton.jsx";
 import SectionHeading from "../../ui/SectionHeading/SectionHeading.jsx";
 import BankSyncStatus from "../BankSyncStatus/BankSyncStatus.jsx";
 import { useAccount } from "../../../context/AccountContext.jsx";
+import usePhoneLayout from "../../../hooks/usePhoneLayout.js";
+import PageHeader from "../../mobile/PageHeader/PageHeader.jsx";
 import "./NoBankAccount.css";
 
 const SUBJECTS = {
@@ -27,8 +29,9 @@ const SYNC_DELAYED = ["Sincronização atrasada", "As informações aparecem aqu
 // Falha ou atraso são internos: a recuperação é automática, então não há "Conectar banco" nesses estados.
 const RECOVERING = new Set(["failed", "partial_failed", "delayed"]);
 
-export default function NoBankAccount({ title, subject = "dashboard" }) {
+export default function NoBankAccount({ title, subject = "dashboard", actions }) {
   const { bankStatus: state } = useAccount();
+  const phone = usePhoneLayout();
   const [emptyTitle, emptyText] = state === "failed" || state === "partial_failed" ? SYNC_FAILED
     : state === "delayed" ? SYNC_DELAYED
     : state === "authorizing" ? AUTHORIZING
@@ -37,7 +40,9 @@ export default function NoBankAccount({ title, subject = "dashboard" }) {
 
   return (
     <div className="bank-empty">
-      {title && <SectionHeading title={title} level={1} status={<BankSyncStatus />} />}
+      {title && (phone
+        ? <PageHeader title={title} status={<BankSyncStatus />} actions={actions} />
+        : <SectionHeading title={title} level={1} status={<BankSyncStatus />} />)}
       {state === "loading" || state === "syncing" ? <Skeleton width="100%" height="9rem" />
         : state === "error" ? (
           <Card className="bank-empty__card">

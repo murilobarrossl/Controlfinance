@@ -2,7 +2,7 @@ import usePageView from "../../../hooks/usePageView.js";
 import usePhoneLayout from "../../../hooks/usePhoneLayout.js";
 import { ViewSelector } from "../../../components/ui/MobileViews/MobileViews.jsx";
 import { financialTone, transactionTone } from "../../../utils/financialTone.js";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useSearchParams } from "react-router";
 import { getTransactionAggregates } from "../../../api/transactions.js";
 import { isAbortError } from "../../../api/client.js";
@@ -17,6 +17,9 @@ import { currentResult, failedRefresh, refreshKeyOf, resultFailed } from "../../
 import useReportRefreshFailure from "../../../hooks/useRefreshFailure.js";
 import RangePicker from "../../../components/ui/RangePicker/RangePicker.jsx";
 import MonthNavigator from "../../../components/ui/MonthNavigator/MonthNavigator.jsx";
+import PageHeader from "../../../components/mobile/PageHeader/PageHeader.jsx";
+import BankSwitcher from "../../../components/mobile/BankSwitcher/BankSwitcher.jsx";
+import PeriodPicker from "../../../components/mobile/PeriodPicker/PeriodPicker.jsx";
 import useMonthPeriod, { periodParams } from "../../../hooks/useMonthPeriod.js";
 import Skeleton from "../../../components/ui/Skeleton/Skeleton.jsx";
 import CategoryBlocks from "./CategoryBlocks.jsx";
@@ -46,9 +49,10 @@ export default function ReceitasDespesas() {
   const { user } = useAuth();
   const business = isBusinessHolder(user);
   const phone = usePhoneLayout();
-  const [savedView, setView] = usePageView("cashView", business ? "Caixa" : "Despesas");
-  const options = business ? ["Caixa", "Receitas", "Despesas", "Análise"] : ["Despesas", "Receitas"];
+  const [savedView, setView] = usePageView("cashView", "Despesas");
+  const options = ["Despesas", "Receitas"];
   const view = options.includes(savedView) ? savedView : options[0];
+  const returnToAnalysis = useRef(business && phone && savedView === "Análise");
   usePageTitle(business ? "Fluxo de Caixa" : "Receitas e despesas");
   const { scopeKey, scopeQuery, dataRefreshKey, accountsStatus } = useAccount();
   const { awaiting } = useBankSync();
@@ -106,6 +110,12 @@ export default function ReceitasDespesas() {
     return () => controller.abort();
   }, [scopeKey, scopeQuery, accountsStatus, current, comparison, aggregateKey]);
 
+  useEffect(() => {
+    if (!returnToAnalysis.current || accountsStatus !== "ready") return;
+    returnToAnalysis.current = false;
+    document.getElementById("cash-analysis-title")?.closest("section")?.scrollIntoView({ block: "start" });
+  }, [accountsStatus]);
+
   const totals = shownAggregates?.current ?? null;
   const previous = shownAggregates?.previous ?? null;
   const compared = shownAggregates?.compared ?? null;
@@ -143,20 +153,26 @@ export default function ReceitasDespesas() {
     return `/dashboard/categorias?${params}`;
   };
 
-  const heading = (
+  const pageTitle = business ? "Fluxo de Caixa" : "Receitas e despesas";
+  const dayPicker = business && (
+    <RangePicker
+      label={current.label}
+      onPrev={() => setOffset((prev) => prev + 1)}
+      onNext={() => setOffset((prev) => Math.max(0, prev - 1))}
+      nextDisabled={offset === 0}
+    />
+  );
+  const heading = phone ? (
+    <div className="receitas-despesas__header">
+      <PageHeader title={pageTitle} status={<BankSyncStatus />} actions={<BankSwitcher />}>
+        {business ? <PeriodPicker label={current.label}>{dayPicker}</PeriodPicker> : <PeriodPicker period={period} onChange={changePeriod} />}
+      </PageHeader>
+    </div>
+  ) : (
     <header className="receitas-despesas__header">
-      <SectionHeading title={business ? "Fluxo de Caixa" : "Receitas e despesas"} level={1} status={<BankSyncStatus />} />
+      <SectionHeading title={pageTitle} level={1} status={<BankSyncStatus />} />
       <div className="receitas-despesas__controls">
-        {business ? (
-          <RangePicker
-            label={current.label}
-            onPrev={() => setOffset((prev) => prev + 1)}
-            onNext={() => setOffset((prev) => Math.max(0, prev - 1))}
-            nextDisabled={offset === 0}
-          />
-        ) : (
-          <MonthNavigator period={period} onChange={changePeriod} />
-        )}
+        {business ? dayPicker : <MonthNavigator period={period} onChange={changePeriod} />}
       </div>
     </header>
   );
@@ -173,12 +189,11 @@ export default function ReceitasDespesas() {
   const periodQuery = { ...scopeQuery, ...current.range, refresh: dataRefreshKey };
 
   return (
-    <div className="receitas-despesas">
+    <div className={`receitas-despesas${business ? " receitas-despesas--cash" : ""}`}>
       {heading}
 
-      {phone && <ViewSelector label={business ? "Consultar fluxo de caixa" : "Consultar movimentações"} options={options} value={view} onChange={setView} />}
       {business && accountsStatus === "ready" && (
-        <CashClosingPanel hidden={phone && view !== "Caixa"}
+        <CashClosingPanel
           date={current.range.from}
           scopeQuery={scopeQuery}
           scopeKey={scopeKey}
@@ -187,7 +202,9 @@ export default function ReceitasDespesas() {
         />
       )}
 
-      <div className="receitas-despesas__halves" hidden={phone && view !== "Receitas" && view !== "Despesas"}>
+      {phone && <ViewSelector label={business ? "Consultar fluxo de caixa" : "Consultar movimentações"} options={options} value={view} onChange={setView} />}
+
+      <div className="receitas-despesas__halves">
         <section className="receitas-despesas__half" aria-label="Receitas" hidden={phone && view !== "Receitas"}>
           {business ? (
             <h2 className="rd-half__title">Receitas por categoria</h2>
@@ -264,7 +281,7 @@ export default function ReceitasDespesas() {
         )}
       </section>}
 
-      {business && accountsStatus === "ready" && <CashAnalysis hidden={phone && view !== "Análise"} scopeQuery={scopeQuery} scopeKey={scopeKey} refreshKey={dataRefreshKey} />}
+      {business && accountsStatus === "ready" && <CashAnalysis scopeQuery={scopeQuery} scopeKey={scopeKey} refreshKey={dataRefreshKey} />}
 
       {!business && <LoanContracts />}
     </div>

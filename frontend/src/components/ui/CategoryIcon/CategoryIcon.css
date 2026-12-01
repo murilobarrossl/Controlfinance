@@ -1,0 +1,17 @@
+.category-icon {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 2.375rem;
+  height: 2.375rem;
+  border-radius: var(--m-radius-icon);
+  background-color: var(--m-surface-2);
+  box-shadow: var(--m-highlight);
+  color: color-mix(in srgb, var(--category-icon-color, var(--color-text-secondary)) 78%, #fff);
+}
+
+.category-icon svg {
+  width: 1.125rem;
+  height: 1.125rem;
+}

@@ -241,7 +241,7 @@ function CloseIcon() {
 
 // Controle secundário, no fim da página: a identificação automática é o caminho principal. O aviso
 // explicativo some ao fechar só enquanto a página está aberta (estado local, nada é salvo).
-export function PaymentMonthToggle({ month }) {
+export function PaymentMonthToggle({ month, compact = false }) {
   const { state, loaded, saving, error, toggle } = month;
   const [noticeOpen, setNoticeOpen] = useState(true);
   const id = useId();
@@ -266,10 +266,14 @@ export function PaymentMonthToggle({ month }) {
       )}
       {noticeOpen && (
         <div className="record-detail__paid-notice">
-          <p>
-            O Control Finance verifica automaticamente os pagamentos realizados pelas contas bancárias conectadas. Quando uma
-            transferência ao funcionário é identificada com segurança, o pagamento é reconhecido automaticamente.
-          </p>
+          {compact ? (
+            <p>Pagamentos feitos pelas contas conectadas são reconhecidos automaticamente quando identificados com segurança.</p>
+          ) : (
+            <p>
+              O Control Finance verifica automaticamente os pagamentos realizados pelas contas bancárias conectadas. Quando uma
+              transferência ao funcionário é identificada com segurança, o pagamento é reconhecido automaticamente.
+            </p>
+          )}
           <button type="button" className="record-detail__notice-close" onClick={() => setNoticeOpen(false)} aria-label="Fechar aviso">
             <CloseIcon />
           </button>

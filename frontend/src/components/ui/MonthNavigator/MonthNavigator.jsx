@@ -37,19 +37,21 @@ function PeriodArrows({ period, unit, value, onChange }) {
   );
 }
 
-export default function MonthNavigator({ period, onChange }) {
+export default function MonthNavigator({ period, onChange, monthOnly = false }) {
   const phone = usePhoneLayout();
   const month = monthName.format(period.date);
   return (
     <div className="month-navigator">
-      <div className="month-navigator__modes" role="group" aria-label="Exibir por">
-        {modes.map(({ value, label }) => (
-          <button key={value} type="button" aria-pressed={period.mode === value}
-            onClick={() => { if (value !== period.mode) onChange(period.key, value); }}>
-            {label}
-          </button>
-        ))}
-      </div>
+      {!monthOnly && (
+        <div className="month-navigator__modes" role="group" aria-label="Exibir por">
+          {modes.map(({ value, label }) => (
+            <button key={value} type="button" aria-pressed={period.mode === value}
+              onClick={() => { if (value !== period.mode) onChange(period.key, value); }}>
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
       <div className="month-navigator__controls">
         {(!phone || period.annual) && <PeriodArrows period={period} unit="ano" value={period.key.slice(0, 4)} onChange={onChange} />}
         {!period.annual && (

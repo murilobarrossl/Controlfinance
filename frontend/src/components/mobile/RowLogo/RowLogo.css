@@ -1,0 +1,43 @@
+.m-row-logo {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 2.375rem;
+  height: 2.375rem;
+  border-radius: var(--m-radius-icon);
+  background-color: var(--m-surface-2);
+  box-shadow: var(--m-highlight);
+}
+
+.row-group--surface .m-row-logo {
+  background-color: var(--m-surface-3);
+}
+
+.m-row-logo .merchant-logo,
+.m-row-logo .recurring-logo {
+  width: 1.125rem;
+  height: 1.125rem;
+}
+
+.m-row-logo .merchant-logo svg {
+  width: 1rem;
+  height: 1rem;
+}
+
+.m-row-logo .merchant-logo--wide,
+.m-row-logo .merchant-logo--wide svg,
+.m-row-logo .recurring-logo--wide {
+  width: 1.5rem;
+  height: auto;
+}
+
+.m-row-logo .merchant-logo--neutral {
+  background: none;
+  color: var(--color-text-tertiary);
+}
+
+.m-row-logo .merchant-logo--neutral svg {
+  width: 0.9375rem;
+  height: 0.9375rem;
+}

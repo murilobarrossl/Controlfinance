@@ -328,6 +328,7 @@ public class PolpInvestmentImportService(AppDbContext db, IPolpService polp, IIn
                 if (page.NextCursor is { } next && (next == current.Cursor || !seen.Add(PolpInvestmentContracts.Hash(System.Text.Json.Nodes.JsonValue.Create(next)!))))
                     throw new PolpPermanentException("Ciclo na paginação de investimentos.");
                 var now = clock.GetUtcNow().UtcDateTime;
+                var availabilityBefore = current.Availability;
                 if (scope.Kind == "list") imported.AddRange(await store.CatalogAsync(scope, page.Data, now, ct));
                 else if (scope.Kind == "movements") await store.MovementsAsync(scope, page.Data, now, DataRetentionPolicy.SyncedHistoryCutoff(config, now), ct);
                 else if (scope.Kind == "schedules") await store.SchedulesAsync(scope, page.Data, now, ct);
@@ -363,6 +364,8 @@ public class PolpInvestmentImportService(AppDbContext db, IPolpService polp, IIn
                     ? await parentQuery.ExecuteUpdateAsync(s => s.SetProperty(p => p.LastSyncedAt, p => p.LastSyncedAt), ct)
                     : await parentQuery.ExecuteUpdateAsync(s => s.SetProperty(p => p.LastSyncedAt, now), ct);
                 if (touched != 1) throw new PermissionChangedException();
+                if (scope.Kind != "schedules" && (page.Data.Count > 0 || current.Availability != availabilityBefore))
+                    await DataChanges.SignalAsync(db, source.UserId, ct);
                 continuation = current.Status == "Complete" ? null : current;
                 return true;
             }, ct);

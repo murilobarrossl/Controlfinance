@@ -18,11 +18,15 @@ import {
 } from "../../../api/suppliers.js";
 import { isAbortError } from "../../../api/client.js";
 import usePageTitle from "../../../hooks/usePageTitle.js";
+import usePhoneLayout from "../../../hooks/usePhoneLayout.js";
+import { EmployeeDetailMobileState } from "./EmployeeDetailMobile.jsx";
+import SupplierDetailMobile, { SupplierBack } from "./SupplierDetailMobile.jsx";
 import "./RecordDetail.css";
 
 export default function SupplierDetail() {
   const { supplierId } = useParams();
   const navigate = useNavigate();
+  const phone = usePhoneLayout();
   const [result, setResult] = useState(null);
   const [categories, setCategories] = useState([]);
   const [dialog, setDialog] = useState(null);
@@ -86,6 +90,9 @@ export default function SupplierDetail() {
     </Link>
   );
 
+  const loadError = result?.key === supplierId ? result.error : "";
+  if (phone && (!supplier || loadError)) return <EmployeeDetailMobileState error={loadError} back={<SupplierBack />} />;
+
   if (result?.key === supplierId && result.error) {
     return (
       <div className="record-detail">
@@ -118,6 +125,56 @@ export default function SupplierDetail() {
     },
   };
   const confirmation = confirmations[dialog];
+  const paymentHandlers = {
+    onAdd: () => {
+      setPaymentTarget(null);
+      setDialog("payment");
+    },
+    onEdit: (method) => {
+      setPaymentTarget(method);
+      setDialog("payment");
+    },
+    onRemove: (method) => {
+      setPaymentTarget(method);
+      setDialog("removePayment");
+    },
+  };
+
+  const overlays = (
+    <>
+      {dialog === "core" && <SupplierFormDialog supplier={supplier} categories={categories} onClose={closeDialog} onSaved={applySaved} />}
+      {dialog === "payment" && (
+        <PaymentMethodDialog
+          current={paymentTarget}
+          save={(payload) =>
+            paymentTarget
+              ? updateSupplierPaymentMethod(supplier.id, paymentTarget.id, payload)
+              : addSupplierPaymentMethod(supplier.id, payload)
+          }
+          onClose={closeDialog}
+          onSaved={applySaved}
+        />
+      )}
+
+      <ConfirmDialog
+        confirmVariant="danger"
+        open={Boolean(confirmation)}
+        title={confirmation?.title}
+        message={actionError || confirmation?.message}
+        confirmLabel={submitting ? "Aguarde..." : confirmation?.confirmLabel}
+        onConfirm={() => confirmation && runAction(confirmation.run, { deletes: confirmation.deletes })}
+        onClose={closeDialog}
+      />
+    </>
+  );
+
+  if (phone) {
+    return (
+      <SupplierDetailMobile supplier={supplier} onDialog={setDialog} paymentHandlers={paymentHandlers} loadPixKey={revealSupplierPixKey}>
+        {overlays}
+      </SupplierDetailMobile>
+    );
+  }
 
   return (
     <div className="record-detail">
@@ -168,29 +225,7 @@ export default function SupplierDetail() {
         }}
       />
 
-      {dialog === "core" && <SupplierFormDialog supplier={supplier} categories={categories} onClose={closeDialog} onSaved={applySaved} />}
-      {dialog === "payment" && (
-        <PaymentMethodDialog
-          current={paymentTarget}
-          save={(payload) =>
-            paymentTarget
-              ? updateSupplierPaymentMethod(supplier.id, paymentTarget.id, payload)
-              : addSupplierPaymentMethod(supplier.id, payload)
-          }
-          onClose={closeDialog}
-          onSaved={applySaved}
-        />
-      )}
-
-      <ConfirmDialog
-        confirmVariant="danger"
-        open={Boolean(confirmation)}
-        title={confirmation?.title}
-        message={actionError || confirmation?.message}
-        confirmLabel={submitting ? "Aguarde..." : confirmation?.confirmLabel}
-        onConfirm={() => confirmation && runAction(confirmation.run, { deletes: confirmation.deletes })}
-        onClose={closeDialog}
-      />
+      {overlays}
     </div>
   );
 }

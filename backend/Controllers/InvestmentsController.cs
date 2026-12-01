@@ -234,6 +234,37 @@ public class InvestmentsController(AppDbContext db, TimeProvider clock) : ApiCon
         return Ok(new { investments = await CatalogItemsAsync(assets, ct), reserves = reserves.Select(ReserveItem) });
     }
 
+    public const int SeriesMaxResources = 50;
+    public const int SeriesObservations = 24;
+
+    // Só lê observações já gravadas, nunca chama a Polp. Devolve as mesmas linhas de /positions (mais recentes
+    // primeiro, uma a mais para sinalizar corte): a regra de quais pontos valem continua no cliente, igual ao detalhe.
+    [HttpPost("history-series")]
+    public async Task<IActionResult> HistorySeries([FromBody] ResourceIds requested, CancellationToken ct)
+    {
+        if (requested.Investments == null || requested.Reserves == null
+            || (long)requested.Investments.Length + requested.Reserves.Length > SeriesMaxResources) return BadRequest();
+        if (!await InvestmentHolder.AllowsAsync(db, UserId, ct)) return Forbid();
+        var investments = await Owned.Where(a => requested.Investments.Contains(a.Id))
+            .Select(a => new { a.Id, Rows = db.InvestmentPositionObservations.Where(o => o.InvestmentId == a.Id)
+                .OrderByDescending(o => o.ObservedAt).ThenByDescending(o => o.Id).Take(SeriesObservations + 1)
+                .Select(o => new { o.Id, o.ReferenceAt, o.ObservedAt, o.PayloadJson }).ToList() })
+            .ToListAsync(ct);
+        var reserves = await OwnedReserves.Where(r => requested.Reserves.Contains(r.Id))
+            .Select(r => new { r.Id, Rows = db.ReservedBalanceObservations.Where(o => o.ReservedBalanceId == r.Id)
+                .OrderByDescending(o => o.ObservedAt).ThenByDescending(o => o.Id).Take(SeriesObservations + 1)
+                .Select(o => new { o.Id, o.ObservedAt, o.PayloadJson }).ToList() })
+            .ToListAsync(ct);
+        return Ok(new
+        {
+            investments = investments.Select(a => new { a.Id, truncated = a.Rows.Count > SeriesObservations,
+                data = a.Rows.Take(SeriesObservations).Reverse().Select(o => new { o.Id, o.ReferenceAt, o.ObservedAt, payload = Json(o.PayloadJson) }) }),
+            reserves = reserves.Select(r => new { r.Id, truncated = r.Rows.Count > SeriesObservations,
+                data = r.Rows.Take(SeriesObservations).Reverse().Select(o => new { o.Id, o.ObservedAt, payload = Json(o.PayloadJson) }) }),
+            historyKind = "observed_positions"
+        });
+    }
+
     [HttpGet("{id:guid}")]
     public async Task<IActionResult> Detail(Guid id, CancellationToken ct)
     {

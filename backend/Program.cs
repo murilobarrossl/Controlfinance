@@ -41,10 +41,13 @@ if (secretErrors.Count > 0)
 builder.Configuration["ConnectionStrings:DefaultConnection"] = StartupDatabaseConnection.Configure(builder.Configuration);
 
 builder.Services.AddSingleton<DatabaseConnectionDiagnostics>();
+builder.Services.AddSingleton<DataChangeHub>();
+builder.Services.AddSingleton<DataChangeInterceptor>();
+builder.Services.AddHostedService<DataChangeListener>();
 builder.Services.AddDbContext<AppDbContext>((services, options) =>
     options.UseNpgsql(builder.Configuration.GetConnectionString("DefaultConnection"))
         .ReplaceService<Microsoft.EntityFrameworkCore.Storage.IRelationalDatabaseCreator, ConnectedNpgsqlDatabaseCreator>()
-        .AddInterceptors(services.GetRequiredService<DatabaseConnectionDiagnostics>()));
+        .AddInterceptors(services.GetRequiredService<DatabaseConnectionDiagnostics>(), services.GetRequiredService<DataChangeInterceptor>()));
 
 // ──────────────────────────────────────────
 //  SERVIÇOS DA APLICAÇÃO

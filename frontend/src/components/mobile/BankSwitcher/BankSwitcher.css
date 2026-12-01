@@ -1,0 +1,80 @@
+.m-bank-switcher {
+  display: block;
+  flex: none;
+  min-width: 0;
+}
+
+.m-bank-switcher .account-switcher__trigger.account-switcher__trigger--custom {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  max-width: none;
+  min-height: 3rem;
+  margin-inline-end: calc(-1 * var(--m-space-2));
+  padding: 0 var(--m-space-2) 0 var(--m-space-1);
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color var(--m-duration-fast) ease;
+}
+
+.m-bank-switcher .account-switcher__trigger.account-switcher__trigger--custom:hover {
+  background: none;
+}
+
+.m-bank-switcher .account-switcher__trigger.account-switcher__trigger--custom:active,
+.m-bank-switcher .account-switcher__trigger.account-switcher__trigger--custom[aria-expanded="true"] {
+  background-color: var(--m-surface-2);
+}
+
+.m-bank-switcher .account-switcher__trigger--custom .bank-logo,
+.m-bank-switcher__all {
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--m-hairline-strong);
+  border-radius: var(--m-radius-control);
+  background-color: var(--m-surface-2);
+}
+
+.m-bank-switcher__all {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  color: var(--color-text-secondary);
+}
+
+.m-bank-switcher__all svg {
+  width: 1rem;
+  height: 1rem;
+}
+
+.m-bank-switcher .account-switcher__trigger--custom .account-switcher__chevron {
+  grid-area: auto;
+}
+
+.m-bank-switcher .account-switcher__trigger--custom .account-switcher__chevron svg {
+  width: 1rem;
+  height: 1rem;
+}
+
+.m-bank-switcher .account-switcher .account-switcher__menu {
+  left: auto;
+  right: 0;
+  width: min(23rem, calc(100vw - 2 * var(--dash-gutter, 1rem)));
+  max-height: min(60dvh, 26rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-color: var(--m-hairline-strong);
+  border-radius: var(--m-radius-card);
+  background-color: var(--m-surface-2);
+  box-shadow: var(--m-highlight), 0 18px 40px -14px rgb(0 0 0 / 75%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .m-bank-switcher .account-switcher__trigger.account-switcher__trigger--custom {
+    transition: none;
+  }
+}

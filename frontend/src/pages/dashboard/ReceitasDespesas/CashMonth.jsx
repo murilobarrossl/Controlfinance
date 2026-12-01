@@ -12,8 +12,14 @@ import SkeletonRows from "../../../components/ui/Skeleton/SkeletonRows.jsx";
 import BankSyncStatus from "../../../components/dashboard/BankSyncStatus/BankSyncStatus.jsx";
 import useBankSync from "../../../hooks/useBankSync.js";
 import RangePicker from "../../../components/ui/RangePicker/RangePicker.jsx";
+import PageHeader from "../../../components/mobile/PageHeader/PageHeader.jsx";
+import BankSwitcher from "../../../components/mobile/BankSwitcher/BankSwitcher.jsx";
+import PeriodPicker from "../../../components/mobile/PeriodPicker/PeriodPicker.jsx";
+import { todayIso } from "../../../utils/dates.js";
 import Skeleton from "../../../components/ui/Skeleton/Skeleton.jsx";
 import Pager from "../../../components/ui/Pager/Pager.jsx";
+import Money from "../../../components/mobile/Money/Money.jsx";
+import { ChevronDownIcon } from "../../../components/ui/icons/FeatureIcons.jsx";
 import { CHART_COLORS, TOOLTIP_ITEM_STYLE, TOOLTIP_STYLE } from "../../../components/charts/chartTheme.js";
 import { financialTone, transactionTone } from "../../../utils/financialTone.js";
 import { formatCurrency, formatDate, roundMoney } from "../../../utils/financeMath.js";
@@ -42,7 +48,7 @@ function splitName(name) {
   return pipe === -1 ? { primary: name, secondary: null } : { primary: name.slice(0, pipe).trim(), secondary: name.slice(pipe + 1).trim() };
 }
 
-function MonthMovements({ hidden, month, scopeQuery, scopeKey, refreshKey }) {
+function MonthMovements({ hidden, phone, month, scopeQuery, scopeKey, refreshKey }) {
   const [page, setPage] = useState({ key: "", value: 1 });
   const [result, setResult] = useState(null);
   const baseKey = `${scopeKey}|${monthParam(month)}`;
@@ -81,7 +87,7 @@ function MonthMovements({ hidden, month, scopeQuery, scopeKey, refreshKey }) {
 
   return (
     <section hidden={hidden} className="cash-month__section" aria-labelledby="cash-month-movements">
-      <h2 id="cash-month-movements" className="cash-analysis__title">Movimentações</h2>
+      <h2 id="cash-month-movements" className={phone ? "visually-hidden" : "cash-analysis__title"}>Movimentações</h2>
       {ready?.error ? (
         <p className="receitas-despesas__error">{ready.error}</p>
       ) : !data ? (
@@ -125,6 +131,7 @@ export default function CashMonth() {
   const phone = usePhoneLayout();
   const { state: origin } = useLocation();
   const [view, setView] = useState("Movimentações");
+  const [picked, setPicked] = useState({ month: "", index: null });
   const { month: monthText } = useParams();
   const navigate = useNavigate();
   const month = useMemo(() => parseMonthParam(monthText), [monthText]);
@@ -178,16 +185,50 @@ export default function CashMonth() {
     return { day: String(Number(d.date.slice(8, 10))), date: d.date, Receitas: d.income, Despesas: d.expense, Acumulado: running };
   });
 
+  const pickedHere = picked.month === monthText ? picked.index : null;
+  const today = todayIso();
+  const lastPast = daily.findLastIndex((d) => d.date <= today);
+  const selectedIndex = pickedHere != null && pickedHere < daily.length ? pickedHere : lastPast >= 0 ? lastPast : daily.length - 1;
+  const selectedDay = phone ? daily[selectedIndex] : null;
+  const pickDay = (state) => {
+    const index = Number(state?.activeTooltipIndex ?? state?.activeIndex);
+    if (Number.isInteger(index) && index >= 0 && index < daily.length) setPicked({ month: monthText, index });
+  };
+  const selectedDot = (props) =>
+    props.index === selectedIndex ? (
+      <circle key={props.index} cx={props.cx} cy={props.cy} r={4} fill={CHART_COLORS.label} stroke="var(--color-bg)" strokeWidth={2} />
+    ) : (
+      <g key={props.index} />
+    );
+
   const goTo = (delta) => navigate(`/dashboard/fluxo-de-caixa/mes/${monthParam(shiftMonth(month, delta))}`, { state: origin });
+  const monthPicker = <RangePicker label={label} onPrev={() => goTo(-1)} onNext={() => goTo(1)} nextDisabled={month >= lastMonth} />;
 
   return (
     <div className="receitas-despesas cash-month">
-      <Link to="/dashboard/fluxo-de-caixa" state={phone ? { cashView: "Análise", cashAnalysis: origin?.cashAnalysis } : undefined} className="cash-month__back">‹ Fluxo de caixa</Link>
+      {!phone && <Link to="/dashboard/fluxo-de-caixa" className="cash-month__back">‹ Fluxo de caixa</Link>}
 
-      <header className="receitas-despesas__header">
-        <SectionHeading title={label} level={1} status={<BankSyncStatus />} />
-        <RangePicker label={label} onPrev={() => goTo(-1)} onNext={() => goTo(1)} nextDisabled={month >= lastMonth} />
-      </header>
+      {phone ? (
+        <div className="receitas-despesas__header">
+          <div className="cash-month__title-row">
+            <Link
+              to="/dashboard/fluxo-de-caixa"
+              state={{ cashView: "Análise", cashAnalysis: origin?.cashAnalysis }}
+              className="cash-month__back-icon"
+              aria-label="Voltar para Fluxo de caixa"
+            >
+              <ChevronDownIcon />
+            </Link>
+            <PageHeader title="Fluxo de caixa" status={<BankSyncStatus />} actions={<BankSwitcher />} />
+          </div>
+          <PeriodPicker label={label}>{monthPicker}</PeriodPicker>
+        </div>
+      ) : (
+        <header className="receitas-despesas__header">
+          <SectionHeading title={label} level={1} status={<BankSyncStatus />} />
+          {monthPicker}
+        </header>
+      )}
 
       {ready?.error ? (
         <p className="receitas-despesas__error">{ready.error}</p>
@@ -198,23 +239,23 @@ export default function CashMonth() {
               label="Receitas"
               value={loading ? <Skeleton width="7rem" height="1.5rem" /> : formatCurrency(now.totalIncome)}
               tone={loading ? "default" : financialTone(now.totalIncome)}
-              trend={loading ? null : computeTrend(compared.totalIncome, before.totalIncome, { label: trendLabel })}
+              trend={loading || phone ? null : computeTrend(compared.totalIncome, before.totalIncome, { label: trendLabel })}
             />
             <SummaryMetric
               label="Despesas"
               value={loading ? <Skeleton width="7rem" height="1.5rem" /> : formatCurrency(now.totalExpense)}
               tone={loading ? "default" : transactionTone("Expense", now.totalExpense)}
-              trend={loading ? null : computeTrend(compared.totalExpense, before.totalExpense, { invertTone: true, label: trendLabel })}
+              trend={loading || phone ? null : computeTrend(compared.totalExpense, before.totalExpense, { invertTone: true, label: trendLabel })}
             />
             <SummaryMetric
               label="Resultado"
               value={loading ? <Skeleton width="7rem" height="1.5rem" /> : formatResult(net)}
               tone={loading ? "default" : financialTone(net)}
-              trend={loading ? null : computeTrend(comparedNet, previousNet, { label: trendLabel })}
+              trend={loading || phone ? null : computeTrend(comparedNet, previousNet, { label: trendLabel })}
             />
           </div>
 
-          {!loading && (
+          {!loading && !phone && (
             <dl className="cash-month__previous">
               <dt>{previousName}</dt>
               <dd>Receitas {formatCurrency(before.totalIncome)}</dd>
@@ -231,27 +272,48 @@ export default function CashMonth() {
               <span className="cash-analysis__key cash-analysis__key--expense">Despesas</span>
               <span className="cash-analysis__key cash-analysis__key--line">Resultado acumulado</span>
             </div>
+            {selectedDay && (
+              <dl className="cash-month__reading" aria-live="polite">
+                <div className="cash-month__reading-date">
+                  <dt className="visually-hidden">Dia</dt>
+                  <dd>{formatDate(selectedDay.date)}</dd>
+                </div>
+                <div>
+                  <dt>Receitas</dt>
+                  <dd><Money value={selectedDay.Receitas} /></dd>
+                </div>
+                <div>
+                  <dt>Despesas</dt>
+                  <dd><Money value={selectedDay.Despesas} /></dd>
+                </div>
+                <div>
+                  <dt>Resultado acumulado</dt>
+                  <dd><Money value={selectedDay.Acumulado} /></dd>
+                </div>
+              </dl>
+            )}
             <div className="cash-analysis__chart" aria-hidden="true">
               {loading ? (
                 <Skeleton width="100%" height="16rem" />
               ) : (
                 <ResponsiveContainer width="100%" height={phone ? 192 : 260}>
-                  <ComposedChart data={daily} margin={{ top: 8, right: 8, left: 4, bottom: 0 }}>
+                  <ComposedChart data={daily} margin={{ top: 8, right: 8, left: 4, bottom: 0 }} onClick={phone ? pickDay : undefined}>
                     <CartesianGrid stroke={CHART_COLORS.grid} strokeDasharray="3 3" vertical={false} />
                     <XAxis dataKey="day" stroke={CHART_COLORS.axis} tick={{ fontSize: 12 }} tickLine={false} interval="preserveStartEnd" minTickGap={8} />
                     <YAxis stroke={CHART_COLORS.axis} tick={{ fontSize: 12 }} tickFormatter={compactCurrency} width={76} />
                     <ReferenceLine y={0} stroke={CHART_COLORS.cursor} />
-                    <Tooltip trigger={phone ? "click" : "hover"}
+                    {selectedDay && <ReferenceLine x={selectedDay.day} stroke={CHART_COLORS.label} strokeDasharray="3 3" />}
+                    <Tooltip trigger={phone ? "click" : "hover"} content={phone ? () => null : undefined}
                       formatter={(value) => formatResult(value)}
                       labelFormatter={(_, payload) => (payload?.[0] ? formatDate(payload[0].payload.date) : "")}
                       contentStyle={TOOLTIP_STYLE}
                       labelStyle={{ color: CHART_COLORS.label }}
                       itemStyle={TOOLTIP_ITEM_STYLE}
-                      cursor={{ fill: "var(--color-surface-hover)" }}
+                      cursor={phone ? false : { fill: "var(--color-surface-hover)" }}
                     />
                     <Bar dataKey="Receitas" fill={CHART_COLORS.income} radius={[2, 2, 0, 0]} maxBarSize={14} />
                     <Bar dataKey="Despesas" fill={CHART_COLORS.expense} radius={[2, 2, 0, 0]} maxBarSize={14} />
-                    <Line dataKey="Acumulado" name="Resultado acumulado" stroke={CHART_COLORS.label} strokeWidth={2} dot={false} type="monotone" />
+                    <Line dataKey="Acumulado" name="Resultado acumulado" stroke={CHART_COLORS.label} strokeWidth={2} dot={phone ? selectedDot : false} activeDot={phone ? false : undefined} type="monotone" />
                   </ComposedChart>
                 </ResponsiveContainer>
               )}
@@ -276,7 +338,7 @@ export default function CashMonth() {
             )}
           </section>}
 
-          <MonthMovements hidden={phone && view !== "Movimentações"} month={month} scopeQuery={scopeQuery} scopeKey={scopeKey} refreshKey={dataRefreshKey} />
+          <MonthMovements hidden={phone && view !== "Movimentações"} phone={phone} month={month} scopeQuery={scopeQuery} scopeKey={scopeKey} refreshKey={dataRefreshKey} />
         </>
       )}
     </div>

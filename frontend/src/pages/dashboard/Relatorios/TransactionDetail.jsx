@@ -9,7 +9,16 @@ import MerchantLogo from "../../../components/ui/MerchantLogo/MerchantLogo.jsx";
 import Skeleton from "../../../components/ui/Skeleton/Skeleton.jsx";
 import { formatCurrency } from "../../../utils/financeMath.js";
 import usePageTitle from "../../../hooks/usePageTitle.js";
+import { useAccount } from "../../../context/AccountContext.jsx";
+import Money from "../../../components/mobile/Money/Money.jsx";
+import ValueBlock from "../../../components/mobile/ValueBlock/ValueBlock.jsx";
+import StateBlock from "../../../components/mobile/StateBlock/StateBlock.jsx";
+import RowLogo from "../../../components/mobile/RowLogo/RowLogo.jsx";
+import { SectionHeader } from "../../../components/mobile/PageHeader/PageHeader.jsx";
+import TransactionEditSheet from "./TransactionEditSheet.jsx";
+import useTransactionEdit from "./useTransactionEdit.js";
 import "./TransactionDetail.css";
+import "./TransactionDetailMobile.css";
 
 const ACCOUNT_OPERATIONS = {
   PIX: "Pix",
@@ -239,6 +248,53 @@ function Participant({ role, name, empty, meta, note }) {
   );
 }
 
+function MobileRow({ label, children }) {
+  return (
+    <div className="tx-m__row">
+      <dt className="tx-m__label">{label}</dt>
+      <dd className="tx-m__value">{children}</dd>
+    </div>
+  );
+}
+
+function MobileParticipant({ role, name, empty, meta, note }) {
+  return (
+    <li className="tx-m__party">
+      <span className="tx-m__party-role">{role}</span>
+      {name ? <span className="tx-m__party-name">{name}</span> : <span className="tx-m__party-empty">{empty}</span>}
+      {meta.map((line) => (
+        <span key={line} className="tx-m__party-meta">
+          {line}
+        </span>
+      ))}
+      {note && <span className="tx-m__party-note">{note}</span>}
+    </li>
+  );
+}
+
+function MobileSkeleton() {
+  return (
+    <div className="tx-m__body" aria-busy="true" aria-label="Carregando detalhes">
+      <div className="tx-m__hero">
+        <div className="tx-m__identity">
+          <Skeleton width="2.5rem" height="2.5rem" className="skeleton--round" />
+          <Skeleton width="60%" height="1.4rem" />
+        </div>
+        <div className="tx-m__amount">
+          <Skeleton width="3rem" height="0.9rem" />
+          <Money loading size="hero" />
+        </div>
+        <Skeleton width="75%" height="0.9rem" />
+      </div>
+      <div className="m-surface tx-m__card">
+        {Array.from({ length: 4 }, (_, i) => (
+          <Skeleton key={i} width="100%" height="1.25rem" />
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function DetailSkeleton() {
   return (
     <div className="tx-detail__body" aria-busy="true" aria-label="Carregando detalhes">
@@ -278,6 +334,9 @@ export default function TransactionDetail({ fromCard = false, fromList = false }
   const location = useLocation();
   const [state, setState] = useState({ id: null, data: null, error: null, notFound: false });
   const [reloadKey, setReloadKey] = useState(0);
+  const mobile = phone && !fromCard && !fromList;
+  const { dataRefreshKey } = useAccount();
+  const { categoriesStatus, editingId, edit } = useTransactionEdit({ enabled: mobile, refreshKey: dataRefreshKey, onSaved: () => setReloadKey((k) => k + 1) });
 
   useEffect(() => {
     const controller = new AbortController();
@@ -326,7 +385,7 @@ export default function TransactionDetail({ fromCard = false, fromList = false }
   const t = loading ? null : state.data;
 
   const back = (
-    <button type="button" className="tx-detail__back" onClick={goBack}>
+    <button type="button" className={mobile ? "tx-m__back" : "tx-detail__back"} onClick={goBack}>
       <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
         <path d="M15 18l-6-6 6-6" />
       </svg>
@@ -334,11 +393,44 @@ export default function TransactionDetail({ fromCard = false, fromList = false }
     </button>
   );
 
+  if (loading && mobile) {
+    return (
+      <div className="tx-m">
+        {back}
+        <MobileSkeleton />
+      </div>
+    );
+  }
+
   if (loading) {
     return (
       <div className="tx-detail">
         {back}
         <DetailSkeleton />
+      </div>
+    );
+  }
+
+  if (!t && mobile) {
+    return (
+      <div className="tx-m">
+        {back}
+        {state.notFound ? (
+          <StateBlock
+            role="alert"
+            title="Lançamento não encontrado"
+            action={<Link to="/dashboard/relatorios" className="btn btn--outline btn--sm">Ir para Relatórios</Link>}
+          >
+            Ele pode ter sido apagado, ou a conta dele foi desconectada.
+          </StateBlock>
+        ) : (
+          <StateBlock
+            role="alert"
+            tone="error"
+            title={state.error}
+            action={<button type="button" className="btn btn--outline btn--sm" onClick={() => setReloadKey((k) => k + 1)}>Tentar de novo</button>}
+          />
+        )}
       </div>
     );
   }
@@ -382,6 +474,94 @@ export default function TransactionDetail({ fromCard = false, fromList = false }
   // Mesmos nome e classificação da listagem de Relatórios; o título da contraparte
   // e o tipo de operação bancária não alteram a identificação da marca.
   const logo = <MerchantLogo name={t.name} isTransfer={isTransfer} />;
+
+  if (mobile) {
+    const amount = Math.abs(t.amount);
+    return (
+      <div className="tx-m">
+        {back}
+
+        <article className="tx-m__body" aria-labelledby="tx-detail-title">
+          <header className="tx-m__hero">
+            <div className="tx-m__identity">
+              <RowLogo>{logo}</RowLogo>
+              <h1 id="tx-detail-title" className="tx-m__title">{heading}</h1>
+            </div>
+            <ValueBlock
+              className="tx-m__amount"
+              label={income ? "Entrada" : "Saída"}
+              value={income ? amount : -amount}
+              sign="always"
+              tone={transactionTone(t.type, t.amount, isTransfer)}
+            />
+            <p className="tx-m__when">
+              <span>{movementTitle(t)}</span>
+              <span aria-hidden="true"> · </span>
+              <span>{when}</span>
+            </p>
+            {(future || isTransfer) && (
+              <p className="tx-m__tags">
+                {future && <span className="tx-m__tag">Lançamento futuro</span>}
+                {isTransfer && <span className="tx-m__tag">{MOVEMENT_TAGS[t.movementKind] ?? "Entre suas contas"}, fora dos totais</span>}
+              </p>
+            )}
+          </header>
+
+          {parties && (
+            <section className="tx-m__section" aria-labelledby="tx-detail-parties">
+              <h2 id="tx-detail-parties" className="tx-m__section-title">
+                {t.account.isCard ? "Compra" : "Origem e destino"}
+              </h2>
+              <ol className="m-surface tx-m__card tx-m__parties">
+                {parties.map((p) => (
+                  <MobileParticipant key={p.role} {...p} />
+                ))}
+              </ol>
+            </section>
+          )}
+
+          <section className="tx-m__section" aria-labelledby="tx-detail-info">
+            <SectionHeader
+              id="tx-detail-info"
+              title="Detalhes"
+              action={
+                <button type="button" onClick={() => edit.startEdit(t)} disabled={categoriesStatus !== "ready" || edit.saving}>
+                  Editar
+                </button>
+              }
+            />
+            <dl className="m-surface tx-m__card tx-m__list">
+              {!parties && (
+                <MobileRow label={t.account.isCard ? "Cartão" : "Conta"}>{joinUnique([t.account.name, t.account.institutionName, t.account.number])}</MobileRow>
+              )}
+              <MobileRow label="Categoria">
+                <span className="tx-m__category">
+                  <span className="tx-m__category-dot" style={{ backgroundColor: resolveCategoryColor(t.categoryName) }} aria-hidden="true" />
+                  {t.categoryName || "Sem categoria"}
+                </span>
+              </MobileRow>
+              {bank.installmentTotal && (
+                <MobileRow label="Parcela">
+                  {bank.installmentNumber} de {bank.installmentTotal}
+                </MobileRow>
+              )}
+              {bank.billMonth && <MobileRow label="Fatura">{formatBillMonth(bank.billMonth)}</MobileRow>}
+              {bank.originalAmount != null && bank.originalCurrency && (
+                <MobileRow label="Valor na moeda da compra">{formatForeign(bank.originalAmount, bank.originalCurrency)}</MobileRow>
+              )}
+              {bank.description && <MobileRow label="No extrato">{bank.description}</MobileRow>}
+              {customName && <MobileRow label="Seu nome para o lançamento">{customName}</MobileRow>}
+              {t.isFixed && <MobileRow label="Gasto fixo">Sim</MobileRow>}
+              {t.account.lastSyncedAt && <MobileRow label="Atualizado em">{formatDateTime(t.account.lastSyncedAt)}</MobileRow>}
+            </dl>
+          </section>
+
+          <p className="tx-m__disclaimer">Informações da transação. Não substitui o comprovante bancário.</p>
+        </article>
+        <TransactionEditSheet transaction={editingId === t.id ? t : null} edit={edit} />
+      </div>
+    );
+  }
 
   return (
     <div className="tx-detail">

@@ -13,6 +13,7 @@ import usePlanning from "./usePlanning.js";
 import usePageTitle from "../../../hooks/usePageTitle.js";
 import { balanceVariation, historyPoints, signedMoney } from "../../../utils/investmentHistory.js";
 import ObservedInvestmentChart from "./ObservedInvestmentChart.jsx";
+import { BalanceHistory, EvolutionChart } from "./InvestmentEvolutionMobile.jsx";
 import { InstitutionLogo, InvestmentIcon } from "./InvestmentMarks.jsx";
 import { Field, Section, TextButton } from "../empresa/RecordDetailParts.jsx";
 import "../empresa/RecordDetail.css";
@@ -62,8 +63,16 @@ function More({ dataset, onMore }) {
 function LoadError({ message, retry }) {
   return <p className="record-detail__empty" role="alert">{message} <TextButton onClick={retry}>Tentar novamente</TextButton></p>;
 }
-function Evolution({ dataset, points, item, onMore, retry }) {
+function Evolution({ dataset, points, item, onMore, retry, phone }) {
   const rows = points.filter((p) => p.money).reverse();
+  if (phone) return <>
+    <Section id="investment-history" title="Evolução do saldo">
+      {dataset.status === "loading" ? <Skeleton width="100%" height="14rem" />
+        : dataset.status === "error" ? <LoadError message="Não foi possível obter o histórico agora." retry={retry} />
+        : <EvolutionChart points={points} />}
+    </Section>
+    {dataset.status === "ready" && <BalanceHistory points={points}><More dataset={dataset} onMore={onMore} /></BalanceHistory>}
+  </>;
   return <Section id="investment-history" title="Evolução do saldo">
     {dataset.status === "loading" ? <Skeleton width="100%" height="10rem" />
       : dataset.status === "error" ? <LoadError message="Não foi possível obter o histórico agora." retry={retry} />
@@ -278,7 +287,7 @@ export default function InvestmentDetail() {
     </section>
 
     {phone && <ViewSelector label="Consultar posição" options={detailViews} value={currentView} onChange={setView} />}
-    {(!phone || currentView === "Evolução") && <Evolution dataset={state.history} points={points} item={item} onMore={() => state.more("history")} retry={state.retry} />}
+    {(!phone || currentView === "Evolução") && <Evolution dataset={state.history} points={points} item={item} onMore={() => state.more("history")} retry={state.retry} phone={phone} />}
     {(!phone || currentView === "Produto") && <ProductFacts item={item} resource={resource} document={document} />}
     {!item.reserved && (!phone || currentView === "Movimentos") && <Movements dataset={state.movements} onMore={() => state.more("movements")} retry={state.retry} />}
     {(!phone || currentView === "Produto") && <InvestmentDetails item={item} resource={resource} document={document} />}

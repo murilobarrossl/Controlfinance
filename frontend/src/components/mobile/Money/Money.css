@@ -1,0 +1,72 @@
+.money {
+  display: inline-flex;
+  align-items: baseline;
+  max-width: 100%;
+  color: var(--color-text-primary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.money__sign {
+  margin-inline-end: 0.08em;
+}
+
+.money--hero {
+  font-size: var(--m-font-hero);
+  font-weight: 600;
+  line-height: var(--m-leading-tight);
+  letter-spacing: -0.025em;
+}
+
+.money--hero.money--long {
+  font-size: calc(var(--m-font-hero) * 0.8);
+}
+
+.money--value {
+  font-size: var(--m-font-value);
+  font-weight: 600;
+  line-height: var(--m-leading-snug);
+  letter-spacing: -0.015em;
+}
+
+.money--value.money--long {
+  font-size: calc(var(--m-font-value) * 0.86);
+}
+
+.money--row {
+  font-size: var(--m-font-body);
+  font-weight: 500;
+  line-height: var(--m-leading-snug);
+}
+
+.money--hero .money__cents,
+.money--value .money__cents {
+  font-size: 0.62em;
+  font-weight: 500;
+  letter-spacing: 0;
+  color: var(--color-text-tertiary);
+}
+
+.money--income {
+  color: var(--color-income);
+}
+
+.money--expense,
+.money--negative {
+  color: var(--color-negative);
+}
+
+.money--muted {
+  color: var(--color-text-secondary);
+}
+
+.money--income .money__cents,
+.money--expense .money__cents,
+.money--negative .money__cents {
+  color: inherit;
+  opacity: 0.72;
+}
+
+.money-skeleton {
+  display: block;
+}

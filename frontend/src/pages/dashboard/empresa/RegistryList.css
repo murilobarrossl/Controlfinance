@@ -184,6 +184,13 @@
   cursor: pointer;
 }
 
+.registry__table--employees .registry__row,
+.registry__table--employees .registry__row *,
+.registry__table--suppliers .registry__row,
+.registry__table--suppliers .registry__row * {
+  cursor: pointer;
+}
+
 .registry__paid {
   flex: none;
   margin-left: 0.4rem;

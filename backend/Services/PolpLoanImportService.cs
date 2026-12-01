@@ -77,6 +77,7 @@ public class PolpLoanImportService(AppDbContext db, IPolpService polp, IIntegrat
                 .Where(x => x.UserId == local.UserId && x.IntegrationId == local.Id)
                 .ToDictionaryAsync(x => x.PolpLoanId, ct);
             var seen = new HashSet<Guid>();
+            var changed = false;
             foreach (var loan in remote)
             {
                 if (loan.Id == Guid.Empty || (loan.ConsentId != Guid.Empty && loan.ConsentId != local.PolpIntegrationId)) continue;
@@ -84,12 +85,14 @@ public class PolpLoanImportService(AppDbContext db, IPolpService polp, IIntegrat
                 var values = JsonSerializer.Serialize(ToValues(loan));
                 if (existing.TryGetValue(loan.Id, out var row))
                 {
+                    changed |= row.ValuesJson != values;
                     row.ValuesJson = values;
                     row.ProviderUpdatedAt = loan.UpdatedAt?.ToUniversalTime();
                     row.LastObservedAt = now;
                 }
                 else
                 {
+                    changed = true;
                     db.LoanContracts.Add(new LoanContract
                     {
                         UserId = local.UserId, IntegrationId = local.Id, PolpLoanId = loan.Id, ValuesJson = values,
@@ -97,8 +100,10 @@ public class PolpLoanImportService(AppDbContext db, IPolpService polp, IIntegrat
                     });
                 }
             }
-            db.LoanContracts.RemoveRange(existing.Where(e => !seen.Contains(e.Key) && confirmedRemoved.Contains(e.Key)).Select(e => e.Value));
+            var removed = existing.Where(e => !seen.Contains(e.Key) && confirmedRemoved.Contains(e.Key)).Select(e => e.Value).ToList();
+            db.LoanContracts.RemoveRange(removed);
             await db.SaveChangesAsync(ct);
+            if (changed || removed.Count > 0) await DataChanges.SignalAsync(db, local.UserId, ct);
             return true;
         }, ct);
     }

@@ -3,8 +3,8 @@ import { MobileDisclosure } from "../../../components/ui/MobileViews/MobileViews
 import { financialTone, transactionTone } from "../../../utils/financialTone.js";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
-import { getTransactionsReport, setTransactionDetails } from "../../../api/transactions.js";
-import { getCategories } from "../../../api/categories.js";
+import { getTransactionsReport } from "../../../api/transactions.js";
+import useTransactionEdit, { UNKNOWN_CATEGORY } from "./useTransactionEdit.js";
 import { isAbortError } from "../../../api/client.js";
 import { useAccount } from "../../../context/AccountContext.jsx";
 import NoBankAccount from "../../../components/dashboard/NoBankAccount/NoBankAccount.jsx";
@@ -22,6 +22,7 @@ import { formatCurrency, roundMoney } from "../../../utils/financeMath.js";
 import { toIsoDate } from "../../../utils/monthLabel.js";
 import { getMonthsWindow } from "../../../utils/monthlyTrend.js";
 import MerchantLogo from "../../../components/ui/MerchantLogo/MerchantLogo.jsx";
+import RelatoriosMobile from "./RelatoriosMobile.jsx";
 import "./Relatorios.css";
 import usePageTitle from "../../../hooks/usePageTitle.js";
 
@@ -53,8 +54,6 @@ function CheckIcon() {
     </svg>
   );
 }
-
-const UNKNOWN_CATEGORY = "__unknown__";
 
 const STATUS_LABELS = { Pending: "Pendente", Paid: "Pago", Overdue: "Atrasado" };
 const PAGE_SIZE = 25;
@@ -152,11 +151,6 @@ export default function Relatorios() {
   const navigate = useNavigate();
   const [saved] = useState(() => location.state?.relatorios ?? null);
   const [result, setResult] = useState(null);
-  const [categories, setCategories] = useState([]);
-  const [categoriesStatus, setCategoriesStatus] = useState("loading");
-  const [categoriesReloadKey, setCategoriesReloadKey] = useState(0);
-  const [saveError, setSaveError] = useState("");
-  const [saving, setSaving] = useState(false);
   const [typeFilter, setTypeFilter] = useState(saved?.typeFilter ?? "all");
   const [statusFilter, setStatusFilter] = useState(saved?.statusFilter ?? "all");
   const [searchInput, setSearchInput] = useState(saved?.search ?? "");
@@ -175,26 +169,8 @@ export default function Relatorios() {
   const [page, setPage] = useState(monthKey === period.key ? saved?.page ?? 1 : 1);
   const currentMonth = period.date;
   const [reloadKey, setReloadKey] = useState(0);
-  const [editingId, setEditingId] = useState(null);
-  const [editForm, setEditForm] = useState({ name: "", suffix: "", categoryId: "", categoryKnown: true, categoryTouched: false });
-
-  // Sem a lista de categorias o seletor da edição mostraria "Sem categoria" e salvar só o nome
-  // apagaria a categoria do lançamento (o PUT grava o categoryId que receber). Por isso a edição
-  // fica bloqueada até a lista chegar, e falha não é engolida.
-  useEffect(() => {
-    const controller = new AbortController();
-    setCategoriesStatus("loading");
-    getCategories({ signal: controller.signal })
-      .then((list) => {
-        setCategories(list);
-        setCategoriesStatus("ready");
-      })
-      .catch((err) => {
-        if (controller.signal.aborted || isAbortError(err)) return;
-        setCategoriesStatus("error");
-      });
-    return () => controller.abort();
-  }, [categoriesReloadKey]);
+  const { categoriesStatus, reloadCategories, editingId, edit } = useTransactionEdit({ onSaved: () => setReloadKey((k) => k + 1) });
+  const { editForm, setEditForm, startEdit, cancelEdit, saveEdit, handleEditKeyDown, saving, saveError, categories } = edit;
 
   // Busca com debounce: sem isso, cada tecla digitada dispararia uma requisição nova.
   // Reseta a página junto, no mesmo callback (filtro/status/tipo/ordenação já resetam a
@@ -252,67 +228,6 @@ export default function Relatorios() {
 
     return () => controller.abort();
   }, [filters, requestKey, reloadKey, accountsStatus, scopeKey]);
-
-  function startEdit(t) {
-    if (categoriesStatus !== "ready") return;
-    const match = categories.find((c) => c.name === t.categoryName);
-    // "Tipo|Titular" (transferências): só a parte principal é editável; o "|Titular" volta intacto
-    // ao salvar, pra a pessoa não apagar o nome do titular sem saber que ele estava ali.
-    const pipeIndex = t.name.indexOf("|");
-    setEditForm({
-      name: pipeIndex === -1 ? t.name : t.name.slice(0, pipeIndex).trim(),
-      suffix: pipeIndex === -1 ? "" : t.name.slice(pipeIndex),
-      categoryId: match ? match.id : t.categoryName ? UNKNOWN_CATEGORY : "",
-      categoryKnown: !t.categoryName || Boolean(match),
-      categoryTouched: false,
-    });
-    setEditingId(t.id);
-    setSaveError("");
-  }
-
-  function cancelEdit() {
-    if (saving) return;
-    setEditingId(null);
-    setSaveError("");
-  }
-
-  async function saveEdit(id) {
-    if (saving) return;
-    const name = editForm.name.trim();
-    if (!name) {
-      setSaveError("O nome não pode ficar vazio.");
-      return;
-    }
-    if (name.includes("|")) {
-      setSaveError("O nome não pode ter o caractere |.");
-      return;
-    }
-    if (!editForm.categoryKnown && !editForm.categoryTouched) {
-      setSaveError("Não encontramos a categoria atual deste lançamento. Escolha a categoria antes de salvar.");
-      return;
-    }
-    setSaving(true);
-    try {
-      await setTransactionDetails(id, { name: `${name}${editForm.suffix}`, categoryId: editForm.categoryId || null });
-      setEditingId(null);
-      setSaveError("");
-      setReloadKey((k) => k + 1);
-    } catch (err) {
-      setSaveError(err.message || "Não foi possível salvar a edição. Tente de novo.");
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  function handleEditKeyDown(e, id) {
-    if (e.key === "Enter") {
-      e.preventDefault();
-      saveEdit(id);
-    } else if (e.key === "Escape") {
-      e.preventDefault();
-      cancelEdit();
-    }
-  }
 
   // Guarda o recorte atual na entrada do histórico desta tela: o "voltar" dos detalhes reabre a
   // mesma página, filtros e ordenação em vez do extrato do zero.
@@ -460,6 +375,49 @@ export default function Relatorios() {
   const editBlocked = loading || refreshing || categoriesStatus !== "ready";
   const amountSkeleton = <Skeleton width="7rem" height="1.5rem" />;
 
+  if (phone) {
+    return (
+      <RelatoriosMobile
+        period={period}
+        onPeriodChange={changePeriod}
+        singleAccount={Boolean(scopeQuery.bankAccountId)}
+        searchInput={searchInput}
+        onSearchInput={setSearchInput}
+        typeFilter={typeFilter}
+        statusFilter={statusFilter}
+        sort={sort}
+        sortOptions={SORT_OPTIONS}
+        statusLabels={STATUS_LABELS}
+        onTypeChange={handleTypeFilterChange}
+        onStatusChange={handleStatusFilterChange}
+        onSortSelect={handleSortSelect}
+        hasFilters={hasFilters}
+        clearFilters={clearFilters}
+        totals={{ totalIncome, totalExpense, balance, incomeFiltered, expenseFiltered }}
+        totalsNote={totalsNote}
+        reportError={reportError}
+        onReload={() => setReloadKey((k) => k + 1)}
+        categoriesStatus={categoriesStatus}
+        onCategoriesReload={reloadCategories}
+        groups={groups}
+        groupedByDay={groupedByDay}
+        items={items}
+        loading={loading}
+        refreshingSameQuery={refreshingSameQuery}
+        placeholderRows={placeholderRows}
+        totalCount={totalCount}
+        totalPages={totalPages}
+        page={page}
+        onPage={setPage}
+        onOpen={rememberView}
+        editBlocked={editBlocked}
+        editingId={editingId}
+        edit={edit}
+        parseDescription={parseDescription}
+      />
+    );
+  }
+
   return (
     <div className="relatorios">
       <SectionHeading title="Relatórios" level={1} status={<BankSyncStatus />} />
@@ -476,7 +434,7 @@ export default function Relatorios() {
           {categoriesStatus === "error" && (
             <div className="relatorios__notice" role="alert">
               <p>Não foi possível carregar suas categorias, por isso a edição de lançamentos está pausada.</p>
-              <button type="button" className="relatorios__retry" onClick={() => setCategoriesReloadKey((k) => k + 1)}>
+              <button type="button" className="relatorios__retry" onClick={reloadCategories}>
                 Tentar de novo
               </button>
             </div>

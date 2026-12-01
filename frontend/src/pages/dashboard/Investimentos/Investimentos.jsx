@@ -1,5 +1,4 @@
 import usePhoneLayout from "../../../hooks/usePhoneLayout.js";
-import { ViewSelector } from "../../../components/ui/MobileViews/MobileViews.jsx";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router";
 import Skeleton from "../../../components/ui/Skeleton/Skeleton.jsx";
@@ -21,6 +20,7 @@ import { summarize, summaryNote } from "./planningSummary.js";
 import useImportedInvestments from "./useImportedInvestments.js";
 import { EmergencyReserveCard, GoalsCard } from "./PlanningCards.jsx";
 import FinancingSimulator from "./FinancingSimulator.jsx";
+import InvestimentosMobile from "./InvestimentosMobile.jsx";
 import usePageTitle from "../../../hooks/usePageTitle.js";
 import "./Investimentos.css";
 
@@ -28,6 +28,9 @@ function equitySummary(item) {
   if (item.family !== "variable-incomes") return {};
   const quantity = item.document?.availability?.quantity === "available" ? formatExact(item.document.values?.quantity) : null;
   return { quantity: quantity && quantity !== "Não informado" ? `${quantity} ${quantity === "1" ? "ação" : "ações"}` : null };
+}
+function itemDetails(item) {
+  return [item.accountNumber && `conta ${item.accountNumber}`, equitySummary(item).quantity].filter(Boolean).join(" · ") || null;
 }
 function Amounts({ item }) {
   if (!item.amounts.length) return "Não informado";
@@ -136,8 +139,6 @@ export default function Investimentos() {
     return [...investmentData.map((row) => normalizeInvestment(row, false, allConnections)), ...reserves];
   }, [investmentData, reservedData, allConnections, accounts]);
   const groups = Object.values(MODALITIES).map((modality) => ({ modality, items: items.filter((item) => item.modality.key === modality.key) })).filter((group) => group.items.length);
-  const selectedModality = groups.find(({ modality }) => modality.key === modalityKey) ?? groups[0];
-  const visibleGroups = phone && selectedModality ? [selectedModality] : groups;
   const resolve = useLinkedResources(planning, items, allConnections, `${owner}:${dataRefreshKey}:${catalog.refreshSequence}`);
   const reserveEntries = resolve(planning.reserve);
   const goalEntries = Object.fromEntries(planning.goals.map((goal) => [goal.id, resolve(goal)]));
@@ -178,13 +179,23 @@ export default function Investimentos() {
   const reserveNote = reserveSummary.count && !reserveSummary.loading ? summaryNote(reserveSummary) : null;
   const emptyTitle = failed ? "Não foi possível carregar os investimentos" : confirmedEmpty ? "Nenhum investimento informado pelo banco" : connections.length ? "Ainda não há investimentos para mostrar" : "Nenhuma conexão bancária encontrada";
   const emptyText = failed ? "Tente atualizar os dados novamente." : confirmedEmpty ? "Produtos que não foram compartilhados pelo banco não aparecem aqui, o que não significa saldo zero." : connections.length ? "Eles aparecem aqui assim que o banco enviar os dados." : "Os investimentos aparecem depois que um banco é conectado e envia os dados.";
+  const failureText = limited ? "Muitas atualizações em pouco tempo. Os valores exibidos continuam com a data em que foram informados; tente de novo em instantes."
+    : busy ? "Muitos acessos neste momento. Os valores exibidos continuam com a data em que foram informados; tente de novo em instantes."
+    : "Não foi possível atualizar parte dos dados. Os valores exibidos mantêm a data em que foram informados.";
+  if (phone) return <InvestimentosMobile
+    syncState={investmentSyncState(connections)}
+    refresh={{ request: requestRefresh, refreshing, message: refreshNotice ?? (refreshDone && !failed ? "Dados atualizados" : ""), dataKey: `${owner}:${dataRefreshKey}` }}
+    alert={failed || limited || busy ? failureText : null}
+    reserve={{ pending: planning.status === "loading" || reserveSummary.loading, failed: planning.status === "error" || reserveSummary.failed,
+      summary: reserveSummary, note: planning.status === "ready" ? reserveNote : null }}
+    catalog={catalog} items={items} listPending={listPending} groups={groups} modalityKey={modalityKey} onSelectModality={setModalityKey}
+    view={view} onViewChange={setView} empty={{ title: emptyTitle, text: emptyText }} details={itemDetails} onOpen={saveListState}
+    planning={planning} reserveEntries={reserveEntries} reserveSummary={reserveSummary} goalEntries={goalEntries} />;
   return <div className="investimentos">
     <header className="investimentos__header">
       <div className="inv-real__heading"><SectionHeading title="Investimentos" level={1} status={<BankSyncStatus state={investmentSyncState(connections)} />} /><div className="investimentos__refresh"><span className="investimentos__refresh-status" role="status">{refreshNotice ?? (refreshDone && !failed ? "Dados atualizados" : "")}</span>
         <Button as="button" type="button" variant="outline" size="sm" onClick={requestRefresh} disabled={refreshing} aria-busy={refreshing}>{refreshing ? "Atualizando…" : "Atualizar dados"}</Button></div></div>
-      {(failed || limited || busy) && <div className="investimentos__failure" role="alert"><p>{limited ? "Muitas atualizações em pouco tempo. Os valores exibidos continuam com a data em que foram informados; tente de novo em instantes."
-        : busy ? "Muitos acessos neste momento. Os valores exibidos continuam com a data em que foram informados; tente de novo em instantes."
-        : "Não foi possível atualizar parte dos dados. Os valores exibidos mantêm a data em que foram informados."}</p><Button as="button" type="button" variant="outline" size="sm" onClick={requestRefresh} disabled={refreshing}>Tentar novamente</Button></div>}
+      {(failed || limited || busy) && <div className="investimentos__failure" role="alert"><p>{failureText}</p><Button as="button" type="button" variant="outline" size="sm" onClick={requestRefresh} disabled={refreshing}>Tentar novamente</Button></div>}
       <dl className="inv-summary">
         <div className="inv-summary__item"><dt>Reserva de emergência</dt>
           <dd className="inv-summary__value">{reserveValue}</dd>
@@ -195,30 +206,23 @@ export default function Investimentos() {
           <dd className="inv-summary__value">{listPending ? <Skeleton width="3rem" height="1.75rem" /> : catalog["reserved-balances"].data.length}</dd></div>
       </dl>
     </header>
-    {phone && <ViewSelector label="Consultar investimentos" options={["Posições", "Planejamento", "Simulador"]} value={view} onChange={setView} />}
-    <section hidden={phone && view !== "Posições"} className="investimentos__section" aria-labelledby="investimentos-list-title">
+    <section className="investimentos__section" aria-labelledby="investimentos-list-title">
       <div className="investimentos__section-head"><h2 id="investimentos-list-title" className="investimentos__group-title">Seus investimentos</h2>
         {items.length > 0 && <p className="investimentos__lead">Aplicações e caixinhas não são somadas entre si, porque podem se sobrepor.</p>}</div>
       {listPending && <SkeletonRows count={4} />}
       {!listPending && !items.length && <div className="investimentos__empty"><p className="investimentos__empty-title">{emptyTitle}</p><p className="investimentos__hint">{emptyText}</p></div>}
-      {phone && groups.length > 1 && <div className="modality-choices" role="group" aria-label="Modalidade">
-        {groups.map(({ modality, items: products }) => <button type="button" key={modality.key}
-          aria-pressed={selectedModality.modality.key === modality.key} onClick={() => setModalityKey(modality.key)}>
-          {modality.groupLabel} ({products.length})
-        </button>)}
-      </div>}
-      {items.length > 0 && (phone && groups.length > 1 ? <ul className="inv-list">{selectedModality.items.map((item) => <li key={item.key} className="inv-row"><InvestmentRow item={item} onOpen={saveListState} /></li>)}</ul> : <div className="inv-groups">{visibleGroups.map(({ modality, items: groupItems }) => <ProductGroup key={modality.key} modality={modality} items={groupItems} collapsed={collapsedGroups.has(modality.key)} onToggle={() => toggleGroup(modality.key)} onOpen={saveListState} />)}</div>)}
+      {items.length > 0 && <div className="inv-groups">{groups.map(({ modality, items: groupItems }) => <ProductGroup key={modality.key} modality={modality} items={groupItems} collapsed={collapsedGroups.has(modality.key)} onToggle={() => toggleGroup(modality.key)} onOpen={saveListState} />)}</div>}
       <div className="inv-real__pagination">{[["investments", "investimentos"], ["reserved-balances", "caixinhas e porquinhos"]].map(([kind, label]) => <div key={kind}>
         {catalog[kind].moreError && <p className="investimentos__error" role="alert">Não foi possível carregar mais {label}.</p>}
         {catalog[kind].cursor && <Button as="button" type="button" variant="outline" size="sm" disabled={catalog[kind].loadingMore || catalog[kind].refreshing} onClick={() => catalog.loadMore(kind)}>{catalog[kind].loadingMore || catalog[kind].refreshing ? "Carregando…" : `Carregar mais ${label}`}</Button>}
       </div>)}</div>
     </section>
-    <section hidden={phone && view !== "Planejamento"} className="investimentos__section" aria-labelledby="investimentos-plan-title">
+    <section className="investimentos__section" aria-labelledby="investimentos-plan-title">
       <div className="investimentos__section-head"><h2 id="investimentos-plan-title" className="investimentos__group-title">Seu planejamento</h2></div>
       {planning.status === "loading" ? <Skeleton width="100%" height="12rem" /> : planning.status === "error" ? <div className="investimentos__failure" role="alert"><p>Não foi possível carregar a reserva e as metas.</p><Button as="button" type="button" variant="outline" size="sm" onClick={planning.retry}>Tentar novamente</Button></div>
         : <div className="investimentos__grid"><EmergencyReserveCard onOpen={saveListState} itemsLoading={listPending} entries={reserveEntries} summary={reserveSummary} />
           <GoalsCard planning={planning} items={items} entries={goalEntries} /></div>}
     </section>
-    <FinancingSimulator hidden={phone && view !== "Simulador"} />
+    <FinancingSimulator />
   </div>;
 }

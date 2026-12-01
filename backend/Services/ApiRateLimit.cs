@@ -7,7 +7,7 @@ using Npgsql;
 
 namespace ControlFinance.API.Services;
 
-public enum RateLimitBand { Read, Write, Heavy, Investments, Polp, Priority, Anonymous, Webhook }
+public enum RateLimitBand { Read, Write, Heavy, Investments, Polp, Priority, Anonymous, Webhook, Stream }
 
 [AttributeUsage(AttributeTargets.Class | AttributeTargets.Method)]
 public sealed class RateLimitBandAttribute(RateLimitBand band) : Attribute
@@ -54,10 +54,14 @@ public static class ApiRateLimit
         public BandOptions Priority { get; set; } = new() { PermitsPerWindow = 30, PerUserConcurrency = 2, PerUserQueue = 8 };
         public BandOptions Anonymous { get; set; } = new() { PermitsPerWindow = 300, PerUserConcurrency = 16, PerUserQueue = 32 };
         public BandOptions Webhook { get; set; } = new() { PermitsPerWindow = 0, PerUserConcurrency = 0, PerUserQueue = 0 };
+        // Stream SSE: fica aberto, então ocupa vaga só na própria faixa e na própria fila, nunca nas leituras do usuário
+        // nem na fila http. A concorrência por usuário é o teto de abas abertas; a janela limita reconexões.
+        public BandOptions Stream { get; set; } = new() { PermitsPerWindow = 30, PerUserConcurrency = 6, PerUserQueue = 0 };
         public LaneOptions Http { get; set; } = new() { Concurrency = 64, Queue = 512 };
         public LaneOptions HeavyLane { get; set; } = new() { Concurrency = 8, Queue = 16 };
         public LaneOptions PriorityLane { get; set; } = new() { Concurrency = 8, Queue = 32 };
         public LaneOptions WebhookLane { get; set; } = new() { Concurrency = 16, Queue = 64 };
+        public LaneOptions StreamLane { get; set; } = new() { Concurrency = 1000, Queue = 0 };
         public int WorkerConnectionReserve { get; set; } = 8;
 
         public BandOptions For(RateLimitBand band) => band switch
@@ -69,6 +73,7 @@ public static class ApiRateLimit
             RateLimitBand.Polp => Polp,
             RateLimitBand.Priority => Priority,
             RateLimitBand.Anonymous => Anonymous,
+            RateLimitBand.Stream => Stream,
             _ => Webhook,
         };
     }
@@ -125,6 +130,7 @@ public static class ApiRateLimit
     {
         RateLimitBand.Webhook => "lane:webhook",
         RateLimitBand.Priority => "lane:priority",
+        RateLimitBand.Stream => "lane:stream",
         _ => "lane:http",
     };
 
@@ -165,6 +171,7 @@ public static class ApiRateLimit
             {
                 "lane:webhook" => options.WebhookLane,
                 "lane:priority" => options.PriorityLane,
+                "lane:stream" => options.StreamLane,
                 _ => options.Http,
             };
             return RateLimitPartition.GetConcurrencyLimiter(lane, _ => new ConcurrencyLimiterOptions
@@ -219,6 +226,7 @@ public static class ApiRateLimit
                 {
                     RateLimitBand.Webhook => options.WebhookLane.Queue,
                     RateLimitBand.Priority => options.PriorityLane.Queue,
+                    RateLimitBand.Stream => options.StreamLane.Queue,
                     _ => options.Http.Queue,
                 };
                 var reason = Classify(user.GetStatistics(context), lane.GetStatistics(context), heavy.GetStatistics(context),

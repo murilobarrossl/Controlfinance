@@ -208,13 +208,11 @@
   }
 }
 
-@media (max-width: 40em) {
-  .recurring-expenses__period {
-    justify-content: flex-start;
-  }
-}
-
 @media (max-width: 44em) {
+  .recurring-expenses-page .biz-module { gap: var(--m-space-4); }
+  .registry.recurring-expenses { gap: var(--m-space-4); }
+  .recurring-expenses__note { font-size: var(--m-font-meta); }
+  .recurring-expenses__panel { padding-top: 0.875rem; }
   .registry .recurring-expenses__table td[data-label]:not(:first-child) { display: block; }
   .recurring-expenses__table .registry__row > td .registry__secondary { margin-top: .1rem; }
   .recurring-expenses__history { min-width: 0; width: 100%; table-layout: fixed; }

@@ -475,7 +475,9 @@ to a verified authority CNPJ: Receita Federal, INSS; a CNPJ alone never identifi
 `CONVENIO_ARRECADACAO` (also utilities, so never alone). Both flags are written by the sync (details version 6, migration
 `TaxPayments`). Names/descriptions never decide; never add an authority CNPJ without an official source. Polp sends
 no DARF/DAS/GPS revenue code, so the specific tax is never shown, only the authority. Read-only: no totals elsewhere change;
-"identified bank payment" never means the obligation is settled, and its absence never means unpaid.
+"identified bank payment" never means the obligation is settled, and its absence never means unpaid. Display (owner decision,
+2026-12-01, desktop and mobile): a month or year with nothing identified shows R$ 0,00 under labels that say "identificados
+pelo banco"; while the bank sync is running (skeleton) or delayed (pending text, "—" in the month list) a zero is never shown.
 
 ### Other backend services
 
@@ -538,6 +540,20 @@ no DARF/DAS/GPS revenue code, so the specific tax is never shown, only the autho
   A claim still not started after 7 days (persistent confirmation failure) is undone: account active again, data
   intact, notice sequence restarted, which also voids the old attempt. Max 50 per round, one scope per account. Access logs survive (no FK); consent records go with the account.
 - `TokenRevocationService`: backs the logout flow described above.
+- Data-change notices (SSE, `Services/DataChanges.cs`, `GET /api/data-changes/stream`): every background write of
+  bank data (`PolpSyncService.ApplyAsync`, consent status change, investment pages with data or a new availability,
+  loan contracts that changed, disconnect, on-demand balance) calls `DataChanges.SignalAsync` inside its transaction:
+  it increments `UserDataVersions.Version` and runs `pg_notify`, both visible only on commit. Transport between
+  instances approved by the owner on 2026-11-30: one session connection per instance only for `LISTEN`
+  (`ConnectionStrings:Notifications`, direct or session pooler; the transaction pooler drops `LISTEN`); without it,
+  `DataChangeInterceptor` delivers only to streams on the same instance. The stream carries only the version number,
+  the user comes only from the token, it is revalidated (revocation + `TokenVersion`) on every notice, closes at the
+  token expiry or `DataChanges:StreamLifetimeMinutes` (default 15), sends a comment every 25 s, and has its own rate-limit
+  band/lane (`Stream`). Frontend `hooks/useDataChangeStream.js` (in `AccountContext`) keeps the stream open only while
+  the tab is visible; the first version of the session also triggers one `refreshData()` (covers a commit between the
+  pages' first read and the stream opening), later a different one becomes one `refreshData()` (bursts coalesced
+  for 1 s, skipped if another refresh happened after it arrived); reconnects compare the version, so changes made
+  while disconnected or hidden are recovered. No Polp call, interval or business rule is involved.
 
 ### Frontend structure (`frontend/src`)
 
@@ -584,10 +600,21 @@ compare whole against whole). The
   leftover browser copy once via `POST /api/planning/import` (never overwrites server data) and only
   then deletes it locally. `utils/investmentStorage.js`/`emergencyReserveStorage.js` only read that
   legacy copy now.
+- Mobile reformulation, intentional removals (owner decisions, 2026-12-01; do not restore): no on-demand balance button
+  (`BalanceSyncButton` is desktop only) and no "Atualizar dados" in Investimentos on the phone; Cartões mobile drops the
+  complementary texts (bill cycle, "Atualizado em", "Soma de N cartões") but keeps the stale-data alerts of
+  `BankSyncStatus`; Relatórios mobile has no sync date; Categorias mobile has no donut and no central total. These apply
+  to the phone only; the desktop keeps them. Employee payment on the phone never shows "Não pago" without a manual mark:
+  no badge and "Nenhum pagamento identificado" when the bank identified nothing.
 - Investimentos: one block per product type, each item opens its own page (`InvestmentDetail.jsx`). The app is a
   mirror of the bank: it never calculates applied amount, yield, profitability, average price or appreciation (Polp v2
   sends none of them for any product), only shows bank fields (balances, quantity, unit prices, taxes, contract terms,
-  movements, position history). The old projection code (`InvestmentProjection`, `InvestmentYieldChart`,
+  movements, position history). Mobile Investimentos (owner decisions, 2026-12-01; `InvestimentosMobile.jsx`): three
+  separate summary cards, Reserva de emergência (existing rule), Aplicações and Caixinhas (per-currency sums of the
+  loaded catalog via `summarize`; never added together, "há mais a carregar" while a page cursor remains); product
+  cards carry a sparkline from `POST /api/investments/history-series` (DB observations only, never Polp; up to 50
+  resources, last 24 observations each plus a `truncated` flag), drawn with the detail chart's point rule
+  (`useHistorySeries`), neutral color, no variation figure, and no chart with fewer than two dated balances. The old projection code (`InvestmentProjection`, `InvestmentYieldChart`,
   `investmentRates`, `useReferenceRates`) was removed; `GET /api/market/reference-rates` still exists in the backend
   with no frontend consumer. The financing simulator has no prefilled rate. Older text below about projections is historical. Polp sends no rate for investments, so projections only use a real rule: poupança's legal
   rule (Selic meta), Tesouro Selic's indexer (Selic efetiva) or the rate the user typed

@@ -714,29 +714,3 @@
 .cartoes__metric-value--income,
 .cartoes__tile-stat .cartoes__tile-value--income,
 .cartoes__detail-figure .cartoes__detail-value--income { color: var(--color-income); }
-
-@media (max-width: 44em) {
-  .cartoes__section--statement[hidden] { display: none; }
-  .cartoes__wallet-detail { min-width: 0; display: grid; gap: 1rem; }
-  .cartoes__wallet-art { width: min(72%, 15rem); margin-inline: auto; }
-  .cartoes__wallet-detail .cartoes__detail { background: transparent; border: 0; padding: 0; gap: .75rem; animation: none; }
-  .cartoes__wallet-detail .card-presentation__meta { display: none; }
-  .cartoes__wallet-detail .cartoes__detail-identity { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  .cartoes__wallet-detail .cartoes__detail-head { padding-bottom: .6rem; }
-  .cartoes__wallet-detail .cartoes__detail-body { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
-  .cartoes__wallet-detail .cartoes__detail-group { border: 0; margin: 0; padding: 0; gap: .65rem; overflow-wrap: anywhere; }
-  .cartoes__wallet-detail .cartoes__detail-figure--lead dd { font-size: 1.2rem; }
-  .cartoes__summary.summary-dividers { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .9rem 1rem; }
-  .cartoes__summary.summary-dividers > :nth-child(n) { padding: 0; border: 0; }
-}
-@media (max-width: 44em) {
-  .wallet-choices { display: flex; min-width: 0; gap: .55rem; overflow-x: auto; padding-block: .25rem; scroll-snap-type: x proximity; }
-  .wallet-choices button { flex: none; max-width: 75%; min-height: 48px; padding: .55rem .85rem; display: grid; text-align: left; gap: .15rem; font: inherit; color: var(--color-text-secondary); background: transparent; border: 1px solid var(--color-border); border-radius: .65rem; scroll-snap-align: start; cursor: pointer; }
-  .wallet-choices strong { font-size: .88rem; }
-  .wallet-choices small { font-size: .76rem; }
-  .wallet-choices [aria-pressed="true"] { border-color: var(--color-accent-soft); background: var(--color-surface); color: var(--color-text-primary); }
-  .cartoes__wallet-detail .cartoes__detail-body { grid-template-columns: 1fr; }
-  .cartoes__wallet-detail .cartoes__detail-group { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); align-items: start; gap: .5rem 1rem; }
-  .cartoes__detail-group > .cartoes__detail-note, .cartoes__detail-meter { grid-column: 1 / -1; }
-  .cartoes__wallet-detail .cartoes__detail-meter { order: 1; }
-}

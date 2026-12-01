@@ -186,7 +186,7 @@ function ActionsMenu({ label, action, open, onToggle, onAction }) {
   );
 }
 
-export default function AccountSwitcher({ groups, activeScope, onSelect, onDisconnect, onRemoveManual, onChangeDefault, caption, compactAccount = false }) {
+export default function AccountSwitcher({ groups, activeScope, onSelect, onDisconnect, onRemoveManual, onChangeDefault, caption, compactAccount = false, trigger, triggerLabel }) {
   const captionId = useId();
   const { user } = useAuth();
   const closingsNote = isBusinessHolder(user) ? " Fechamentos de caixa que usaram esses dados também são apagados." : "";
@@ -267,17 +267,22 @@ export default function AccountSwitcher({ groups, activeScope, onSelect, onDisco
       {caption && <span id={captionId} className="account-switcher__caption">{caption}</span>}
       <button
         type="button"
-        className={`account-switcher__trigger${activeBank ? " account-switcher__trigger--compact" : ""}`}
+        className={`account-switcher__trigger${trigger ? " account-switcher__trigger--custom" : activeBank ? " account-switcher__trigger--compact" : ""}`}
         aria-describedby={caption ? captionId : undefined}
+        aria-label={trigger ? triggerLabel : undefined}
         onClick={() => (open ? closeMenu() : setOpen(true))}
         aria-haspopup="menu"
         aria-expanded={open}
       >
-        <Dot color={activeScope.color} />
-        {activeBank ? (
-          <AccountIdentity item={activeScope} bank={activeBank} number={compactAccount ? activeScope.maskedNumber : activeScope.number} />
-        ) : (
-          <ItemLabel item={activeScope} />
+        {trigger ?? (
+          <>
+            <Dot color={activeScope.color} />
+            {activeBank ? (
+              <AccountIdentity item={activeScope} bank={activeBank} number={compactAccount ? activeScope.maskedNumber : activeScope.number} />
+            ) : (
+              <ItemLabel item={activeScope} />
+            )}
+          </>
         )}
         <span className={`account-switcher__chevron ${open ? "account-switcher__chevron--open" : ""}`}>
           <ChevronDownIcon />

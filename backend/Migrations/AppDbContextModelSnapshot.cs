@@ -2055,6 +2055,19 @@ namespace ControlFinance.API.Migrations
                     b.ToTable("Users");
                 });
 
+            modelBuilder.Entity("ControlFinance.API.Models.UserDataVersion", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<long>("Version")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("UserId");
+
+                    b.ToTable("UserDataVersions");
+                });
+
             modelBuilder.Entity("Microsoft.AspNetCore.DataProtection.EntityFrameworkCore.DataProtectionKey", b =>
                 {
                     b.Property<int>("Id")
@@ -2469,6 +2482,15 @@ namespace ControlFinance.API.Migrations
                     b.Navigation("Category");
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("ControlFinance.API.Models.UserDataVersion", b =>
+                {
+                    b.HasOne("ControlFinance.API.Models.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("ControlFinance.API.Models.BankAccount", b =>

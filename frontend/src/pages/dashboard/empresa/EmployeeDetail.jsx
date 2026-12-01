@@ -29,6 +29,8 @@ import { isAbortError } from "../../../api/client.js";
 import { formatCurrency } from "../../../utils/financeMath.js";
 import { employmentTypeLabel, formatDateOnly, todayIso } from "../../../utils/employees.js";
 import usePageTitle from "../../../hooks/usePageTitle.js";
+import usePhoneLayout from "../../../hooks/usePhoneLayout.js";
+import EmployeeDetailMobile, { EmployeeDetailMobileState } from "./EmployeeDetailMobile.jsx";
 import "./RecordDetail.css";
 
 const CONFIRMATIONS = {
@@ -50,6 +52,7 @@ const CONFIRMATIONS = {
 export default function EmployeeDetail() {
   const { employeeId } = useParams();
   const navigate = useNavigate();
+  const phone = usePhoneLayout();
   const [result, setResult] = useState(null);
   const [departments, setDepartments] = useState([]);
   const [dialog, setDialog] = useState(null);
@@ -116,6 +119,9 @@ export default function EmployeeDetail() {
     </Link>
   );
 
+  const loadError = result?.key === employeeId ? result.error : "";
+  if (phone && (!employee || loadError)) return <EmployeeDetailMobileState error={loadError} />;
+
   if (result?.key === employeeId && result.error) {
     return (
       <div className="record-detail">
@@ -144,6 +150,88 @@ export default function EmployeeDetail() {
     remove: CONFIRMATIONS.remove(employee),
   };
   const confirmation = confirmations[dialog];
+  const paymentHandlers = {
+    onAdd: () => {
+      setPaymentTarget(null);
+      setDialog("payment");
+    },
+    onEdit: (method) => {
+      setPaymentTarget(method);
+      setDialog("payment");
+    },
+    onRemove: (method) => {
+      setPaymentTarget(method);
+      setDialog("removePayment");
+    },
+  };
+  const startTermination = () => {
+    setTerminationDate(todayIso());
+    setDialog("terminate");
+  };
+
+  const overlays = (
+    <>
+      {dialog === "core" && <EmployeeFormDialog employee={employee} onClose={closeDialog} onSaved={applySaved} />}
+      {dialog === "classification" && (
+        <ClassificationDialog employee={employee} departments={departments} onClose={closeDialog} onSaved={applySaved} />
+      )}
+      {dialog === "payment" && (
+        <PaymentMethodDialog
+          current={paymentTarget}
+          save={(payload) =>
+            paymentTarget
+              ? updateEmployeePaymentMethod(employee.id, paymentTarget.id, payload)
+              : addEmployeePaymentMethod(employee.id, payload)
+          }
+          onClose={closeDialog}
+          onSaved={applySaved}
+        />
+      )}
+
+      <FormDialog
+        open={dialog === "terminate"}
+        title={`Desligar ${employee.fullName}`}
+        description="O cadastro continua no histórico e pode ser reativado."
+        error={actionError}
+        submitLabel="Desligar"
+        submitting={submitting}
+        onClose={closeDialog}
+        onSubmit={(e) => {
+          e.preventDefault();
+          runAction(() => terminateEmployee(employee.id, terminationDate));
+        }}
+      >
+        <DateField label="Data de desligamento" value={terminationDate} min={employee.admissionDate} onChange={setTerminationDate} required />
+      </FormDialog>
+
+      <ConfirmDialog
+        confirmVariant={dialog === "reactivate" ? "primary" : "danger"}
+        open={Boolean(confirmation)}
+        title={confirmation?.title}
+        message={actionError || confirmation?.message}
+        confirmLabel={submitting ? "Aguarde..." : confirmation?.confirmLabel}
+        onConfirm={() => confirmation && runAction(confirmation.run, { deletes: confirmation.deletes })}
+        onClose={closeDialog}
+      />
+    </>
+  );
+
+  if (phone) {
+    return (
+      <EmployeeDetailMobile
+        employee={employee}
+        paymentMonth={paymentMonth}
+        bankSyncing={bankSyncing}
+        bankPending={bankPending}
+        onDialog={setDialog}
+        onTerminate={startTermination}
+        paymentHandlers={paymentHandlers}
+        loadPixKey={revealEmployeePixKey}
+      >
+        {overlays}
+      </EmployeeDetailMobile>
+    );
+  }
 
   return (
     <div className="record-detail">
@@ -250,48 +338,7 @@ export default function EmployeeDetail() {
 
       <PaymentMonthToggle key={employee.id} month={paymentMonth} />
 
-      {dialog === "core" && <EmployeeFormDialog employee={employee} onClose={closeDialog} onSaved={applySaved} />}
-      {dialog === "classification" && (
-        <ClassificationDialog employee={employee} departments={departments} onClose={closeDialog} onSaved={applySaved} />
-      )}
-      {dialog === "payment" && (
-        <PaymentMethodDialog
-          current={paymentTarget}
-          save={(payload) =>
-            paymentTarget
-              ? updateEmployeePaymentMethod(employee.id, paymentTarget.id, payload)
-              : addEmployeePaymentMethod(employee.id, payload)
-          }
-          onClose={closeDialog}
-          onSaved={applySaved}
-        />
-      )}
-
-      <FormDialog
-        open={dialog === "terminate"}
-        title={`Desligar ${employee.fullName}`}
-        description="O cadastro continua no histórico e pode ser reativado."
-        error={actionError}
-        submitLabel="Desligar"
-        submitting={submitting}
-        onClose={closeDialog}
-        onSubmit={(e) => {
-          e.preventDefault();
-          runAction(() => terminateEmployee(employee.id, terminationDate));
-        }}
-      >
-        <DateField label="Data de desligamento" value={terminationDate} min={employee.admissionDate} onChange={setTerminationDate} required />
-      </FormDialog>
-
-      <ConfirmDialog
-        confirmVariant={dialog === "reactivate" ? "primary" : "danger"}
-        open={Boolean(confirmation)}
-        title={confirmation?.title}
-        message={actionError || confirmation?.message}
-        confirmLabel={submitting ? "Aguarde..." : confirmation?.confirmLabel}
-        onConfirm={() => confirmation && runAction(confirmation.run, { deletes: confirmation.deletes })}
-        onClose={closeDialog}
-      />
+      {overlays}
     </div>
   );
 }

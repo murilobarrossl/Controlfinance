@@ -153,19 +153,35 @@ async function parseError(response) {
   return { message: publicIntegrationMessage(fieldErrors || data.message) || ERROR_MESSAGES.unknown, data };
 }
 
+// 401 num endpoint autenticado significa sessão expirada, revogada ou encerrada em outro
+// aparelho: manda pro login, senão a tela fica presa mostrando erro genérico pra sempre.
+function handleUnauthorized(endpoint, status) {
+  const skipRedirect = NO_REDIRECT_ENDPOINTS.some((path) => endpoint.startsWith(path));
+  if (status === 401 && !skipRedirect) {
+    setCsrfToken(null);
+    if (!window.location.pathname.startsWith("/login") && window.location.pathname !== "/") {
+      window.location.href = "/loginemail";
+    }
+  }
+}
+
+// Stream SSE: devolve a resposta aberta. Uma recusa do stream não pausa as outras leituras (apiPausedFor),
+// porque o limite dele é próprio (abas abertas), não o das leituras.
+export async function openApiStream(endpoint, { signal } = {}) {
+  const response = await performRequest(endpoint, { signal, headers: { Accept: "text/event-stream" } });
+  if (response.ok && response.body) return response;
+  handleUnauthorized(endpoint, response.status);
+  const error = new Error(ERROR_MESSAGES.unknown);
+  error.status = response.status;
+  error.retryAfterMs = retryAfterMs(response, {});
+  throw error;
+}
+
 export const apiFetch = async (endpoint, options = {}) => {
   const response = await apiRequest(endpoint, options);
 
   if (!response.ok) {
-    // 401 num endpoint autenticado significa sessão expirada, revogada ou encerrada em outro
-    // aparelho: manda pro login, senão a tela fica presa mostrando erro genérico pra sempre.
-    const skipRedirect = NO_REDIRECT_ENDPOINTS.some((path) => endpoint.startsWith(path));
-    if (response.status === 401 && !skipRedirect) {
-      setCsrfToken(null);
-      if (!window.location.pathname.startsWith("/login") && window.location.pathname !== "/") {
-        window.location.href = "/loginemail";
-      }
-    }
+    handleUnauthorized(endpoint, response.status);
 
     const { message, data } = await parseError(response);
     const error = new Error(message);

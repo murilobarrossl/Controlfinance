@@ -7,6 +7,7 @@ import { formatCurrency, formatPercentage } from "../../../utils/financeMath.js"
 import { buildPriceSchedule, compareTerms } from "../../../utils/investmentMath.js";
 import { CHART_COLORS } from "../../../components/charts/chartTheme.js";
 import useIsNarrow from "./useIsNarrow.js";
+import InstallmentChartMobile from "./InstallmentChartMobile.jsx";
 
 function formatAxisCurrency(value) {
   if (Math.abs(value) < 1000) return `R$ ${Math.round(value)}`;
@@ -20,7 +21,7 @@ const COMPARE_TERMS = [12, 24, 36, 48, 60];
 // Simulador de financiamento/consórcio pela Tabela Price, calculado enquanto o usuário digita.
 // Além da parcela, mostra pra onde o dinheiro vai (juros x dívida abatida) e como o prazo muda o
 // custo, que é o que costuma faltar numa proposta de banco: só a parcela aparece em destaque.
-export default function FinancingSimulator({ hidden = false }) {
+export default function FinancingSimulator({ hidden = false, compact = false }) {
   const phone = usePhoneLayout();
   const [form, setForm] = useState(EMPTY_FORM);
   const colors = { ...CHART_COLORS, principal: CHART_COLORS.neutral, interest: CHART_COLORS.expense };
@@ -71,11 +72,11 @@ export default function FinancingSimulator({ hidden = false }) {
   if (hidden) return null;
   return (
     <section className="investimentos__section" aria-labelledby="investimentos-financing-title">
-      <div className="investimentos__section-head">
+      <div className={compact ? "visually-hidden" : "investimentos__section-head"}>
         <h2 id="investimentos-financing-title" className="investimentos__group-title">
           Simulador de financiamento
         </h2>
-        <p className="investimentos__lead">Financiamento ou consórcio pela Tabela Price, com parcelas fixas.</p>
+        {!compact && <p className="investimentos__lead">Financiamento ou consórcio pela Tabela Price, com parcelas fixas.</p>}
       </div>
 
       <div className="fin-sim">
@@ -93,7 +94,7 @@ export default function FinancingSimulator({ hidden = false }) {
             <label className="investimentos__field">
               <span className="investimentos__field-label">Juros ao mês (%)</span>
               <input type="number" inputMode="decimal" placeholder="Ex: 1,5" min="0" step="0.01" value={form.monthlyRate} onChange={set("monthlyRate")} />
-              <span className="investimentos__field-help">Use a taxa mensal da proposta. Taxa anual ÷ 12 dá só uma aproximação.</span>
+              <span className="investimentos__field-help">{compact ? "Taxa mensal da proposta, não a anual ÷ 12." : "Use a taxa mensal da proposta. Taxa anual ÷ 12 dá só uma aproximação."}</span>
             </label>
             <label className="investimentos__field">
               <span className="investimentos__field-label">Número de parcelas</span>
@@ -109,7 +110,7 @@ export default function FinancingSimulator({ hidden = false }) {
             )}
 
             {!analysis ? (
-              !downPaymentTooBig && (
+              !downPaymentTooBig && !compact && (
                 <p className="investimentos__hint">Informe o valor total e o número de parcelas para ver a simulação.</p>
               )
             ) : (
@@ -148,7 +149,8 @@ export default function FinancingSimulator({ hidden = false }) {
           <>
             <div className="fin-sim__block">
               <h3 className="inv-plan__title">Composição de cada parcela</h3>
-              <div ref={chartRef} role="img" aria-label="Gráfico da composição de cada parcela entre juros e dívida abatida">
+              {compact ? <div ref={chartRef}><InstallmentChartMobile data={analysis.chartData} formatAxis={formatAxisCurrency} /></div>
+              : <div ref={chartRef} role="img" aria-label="Gráfico da composição de cada parcela entre juros e dívida abatida">
                 <ResponsiveContainer width="100%" height={narrowChart ? 220 : 240}>
                   <AreaChart data={analysis.chartData} margin={{ top: 8, right: 16, left: 4, bottom: 8 }}>
                     <CartesianGrid stroke={colors.grid} strokeDasharray="3 3" vertical={false} />
@@ -171,7 +173,7 @@ export default function FinancingSimulator({ hidden = false }) {
                     <Area type="monotone" stackId="1" dataKey="interest" name="Juros" stroke={colors.interest} fill={colors.interest} fillOpacity={0.55} />
                   </AreaChart>
                 </ResponsiveContainer>
-              </div>
+              </div>}
               <p className="investimentos__chart-takeaway">
                 Na 1ª parcela, <strong>{formatCurrency(analysis.firstInterest)}</strong> (
                 {formatPercentage((analysis.firstInterest / analysis.payment) * 100)}) são juros.
@@ -212,8 +214,8 @@ export default function FinancingSimulator({ hidden = false }) {
         )}
 
         <p className="investimentos__fineprint">
-          Tabela Price, com parcelas fixas. Não inclui IOF, tarifas nem seguros: o custo efetivo total (CET) da instituição
-          pode ser maior.
+          {compact ? "Tabela Price, parcelas fixas. Sem IOF, tarifas e seguros: o CET pode ser maior."
+            : "Tabela Price, com parcelas fixas. Não inclui IOF, tarifas nem seguros: o custo efetivo total (CET) da instituição pode ser maior."}
         </p>
       </div>
     </section>

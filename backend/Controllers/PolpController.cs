@@ -798,6 +798,7 @@ public class PolpController(
             var documentType = await db.Users.Where(u => u.Id == UserId).Select(u => u.DocumentType).FirstAsync(ct);
             await BankBalanceHistory.ApplyAsync(db, account, remote, documentType, config, clock.GetUtcNow(), ct);
             await db.SaveChangesAsync(ct);
+            await DataChanges.SignalAsync(db, UserId, ct);
             return true;
         }, ct);
     }

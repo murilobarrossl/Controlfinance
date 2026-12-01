@@ -1,17 +1,10 @@
 import usePhoneLayout from "../../../hooks/usePhoneLayout.js";
+import Segmented from "../../mobile/Segmented/Segmented.jsx";
 import { ChevronDownIcon } from "../icons/FeatureIcons.jsx";
 import "./MobileViews.css";
 
 export function ViewSelector({ label, options, value, onChange }) {
-  return (
-    <div className="view-selector" role="group" aria-label={label}>
-      {options.map((option) => (
-        <button type="button" key={option} aria-pressed={option === value} onClick={() => onChange(option)}>
-          {option}
-        </button>
-      ))}
-    </div>
-  );
+  return <Segmented className="view-selector" label={label} options={options} value={value} onChange={onChange} />;
 }
 
 export function MobileDisclosure({ label, children }) {

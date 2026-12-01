@@ -38,7 +38,7 @@ public class PolpDisconnectService(AppDbContext db, IPolpService polp, IIntegrat
 
         // Sob o lock: um sync que já tinha passado da checagem termina de gravar antes, e o que
         // ele gravou é apagado aqui.
-        var authorizationIds = await DeleteConnectionDataLockedAsync(local, ct);
+        var authorizationIds = await DeleteConnectionDataLockedAsync(local, ct, signal: true);
         await CleanupStoredConsentMetadataAsync(ct, authorizationIds);
         var supplementalPending = await db.PolpInvestmentAuthorizations.AnyAsync(a => authorizationIds.Contains(a.Id) && a.IsSupplemental, ct);
         var outcome = await TryRemoteDeleteAsync(local, ct);
@@ -114,7 +114,7 @@ public class PolpDisconnectService(AppDbContext db, IPolpService polp, IIntegrat
         }
     }
 
-    private Task<List<Guid>> DeleteConnectionDataLockedAsync(PolpIntegration local, CancellationToken ct) =>
+    private Task<List<Guid>> DeleteConnectionDataLockedAsync(PolpIntegration local, CancellationToken ct, bool signal = false) =>
         integrationLock.RunAsync(db, local.Id, async () =>
         {
             var authorizationIds = await CancelStoredConsentMetadataAsync(local.Id, ct);
@@ -125,6 +125,7 @@ public class PolpDisconnectService(AppDbContext db, IPolpService polp, IIntegrat
             await db.ImportedReservedBalances.Where(x => x.UserId == local.UserId && x.IntegrationId == local.Id).ExecuteDeleteAsync(ct);
             await db.LoanContracts.Where(x => x.UserId == local.UserId && x.IntegrationId == local.Id).ExecuteDeleteAsync(ct);
             await DeleteConnectionDataAsync(local.UserId, local.PolpIntegrationId, ct);
+            if (signal) await DataChanges.SignalAsync(db, local.UserId, ct);
             return authorizationIds;
         }, ct);
 

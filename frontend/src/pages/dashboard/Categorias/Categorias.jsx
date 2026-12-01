@@ -1,5 +1,4 @@
 import usePhoneLayout from "../../../hooks/usePhoneLayout.js";
-import { ViewSelector } from "../../../components/ui/MobileViews/MobileViews.jsx";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
 import { getCategories } from "../../../api/categories.js";
@@ -16,11 +15,12 @@ import MonthNavigator from "../../../components/ui/MonthNavigator/MonthNavigator
 import useMonthPeriod, { periodParams } from "../../../hooks/useMonthPeriod.js";
 import Skeleton from "../../../components/ui/Skeleton/Skeleton.jsx";
 import CategoryDonutChart from "../../../components/charts/CategoryDonutChart.jsx";
-import { CategoryList, EstablishmentList } from "./CategoryRows.jsx";
+import { CategoryList, EstablishmentList, countLabel } from "./CategoryRows.jsx";
 import { loadPlanning } from "../../../api/planning.js";
 import { calculateCutImpact } from "../../../utils/cutImpact.js";
 import { formatCurrency, formatPercentage } from "../../../utils/financeMath.js";
 import { donutSliceColors, resolveCategoryColor } from "../../../utils/categoryColors.js";
+import CategoriasMobile from "./CategoriasMobile.jsx";
 import "./Categorias.css";
 import usePageTitle from "../../../hooks/usePageTitle.js";
 
@@ -95,7 +95,6 @@ export default function Categorias() {
       : shownCategories?.error || shownAggregates?.error || "";
   useReportRefreshFailure(resultFailed(shownCategories) || resultFailed(shownAggregates));
   const phone = usePhoneLayout();
-  const [view, setView] = useState("Lista");
   const [selectedCategory, setSelectedCategory] = useState(null);
   const [categorySort, setCategorySort] = useState("value-desc");
   const [categoryPage, setCategoryPage] = useState(1);
@@ -263,6 +262,7 @@ export default function Categorias() {
     () => breakdown.find((c) => c.name === selectedCategory)?.value ?? 0,
     [breakdown, selectedCategory]
   );
+  const selectedCategoryCount = breakdown.find((c) => c.name === selectedCategory)?.count ?? 0;
 
   const cutImpact = useMemo(() => {
     if (!planning || !selectedCategory || selectedCategoryAmount <= 0) return null;
@@ -325,6 +325,137 @@ export default function Categorias() {
     </header>
   );
 
+  const pageStart = (categoryPageSafe - 1) * CATEGORY_PAGE_SIZE + 1;
+  const pageEnd = pageStart + pagedBreakdown.length - 1;
+  const establishmentCount = establishmentBreakdown.length;
+
+  const detail = !loading && selectedCategory && (
+    <section
+      ref={drilldownRef}
+      className={`categorias__detail${cutImpact ? " categorias__detail--with-aside" : ""}`}
+      aria-labelledby="categorias-detail-title"
+    >
+      <div className="categorias__detail-main">
+        <header className="categorias__detail-head">
+          <h2 id="categorias-detail-title" className="categorias__detail-title">
+            {selectedCategory}
+          </h2>
+          <p className="categorias__detail-note">
+            {formatCurrency(selectedCategoryAmount)} {periodPhrase}
+            {phone && selectedCategoryCount > 0 && `, ${countLabel(selectedCategoryCount)}`}
+            {establishmentCount > 0 &&
+              `, em ${establishmentCount} ${establishmentCount === 1 ? "estabelecimento" : "estabelecimentos"}`}
+          </p>
+        </header>
+
+        {establishmentCount === 0 ? (
+          <p className="categorias__hint">Nenhuma transação encontrada.</p>
+        ) : (
+          <EstablishmentList
+            data={establishmentBreakdown}
+            expandedNames={expandedEstablishments}
+            onToggle={toggleEstablishment}
+            detailsQuery={{
+              ...scopeQuery,
+              from: range.from,
+              to: range.to,
+              type: "Expense",
+              category: selectedCategory,
+              refresh: dataRefreshKey,
+            }}
+          />
+        )}
+      </div>
+
+      {cutImpact && (
+        <CategorySection title="Simular um corte" className="categorias__impact">
+          <div className="categorias__impact-rates" role="radiogroup" aria-label="Quanto cortar">
+            {CUT_RATE_OPTIONS.map((rate) => (
+              <button
+                key={rate}
+                type="button"
+                role="radio"
+                aria-checked={cutRate === rate}
+                className={`categorias__segment ${cutRate === rate ? "categorias__segment--active" : ""}`}
+                onClick={() => setCutRate(rate)}
+              >
+                {formatPercentage(rate * 100)}
+              </button>
+            ))}
+          </div>
+
+          <p className="categorias__impact-sentence">
+            {cutImpactSentence(selectedCategory, selectedCategoryAmount, cutRate, cutImpact)}
+          </p>
+
+          <dl className="categorias__impact-targets">
+            <div className="categorias__impact-target">
+              <dt>Reserva de emergência</dt>
+              <dd>
+                {formatCurrency(cutImpact.reserveImpact.current)}
+                <span className="categorias__impact-arrow" aria-hidden="true">
+                  →
+                </span>
+                <span className="categorias__sr-only">passaria a</span>
+                <strong>{formatCurrency(cutImpact.reserveImpact.afterCut)}</strong>
+              </dd>
+            </div>
+
+            {cutImpact.goalImpact && (
+              <div className="categorias__impact-target">
+                <dt>Meta: {cutImpact.goalImpact.name}</dt>
+                <dd>
+                  Faltam {formatCurrency(cutImpact.goalImpact.remainingBefore)}
+                  <span className="categorias__impact-arrow" aria-hidden="true">
+                    →
+                  </span>
+                  <span className="categorias__sr-only">passaria a</span>
+                  <strong>faltam {formatCurrency(cutImpact.goalImpact.remainingAfter)}</strong>
+                </dd>
+              </div>
+            )}
+          </dl>
+
+          {!cutImpact.goalImpact && (
+            <p className="categorias__impact-hint">
+              Cadastre uma meta em Investimentos para ver quanto esse corte aproxima você dela.
+            </p>
+          )}
+        </CategorySection>
+      )}
+    </section>
+  );
+
+  if (accountsStatus === "ready" && !scopeKey && !awaiting && !error) return <NoBankAccount title="Categorias" subject="categories" />;
+
+  if (phone) {
+    return (
+      <CategoriasMobile
+        period={period}
+        onPeriodChange={changePeriod}
+        periodPhrase={periodPhrase}
+        loading={loading}
+        error={error}
+        breakdown={breakdown}
+        totalExpense={totalExpense}
+        pagedBreakdown={pagedBreakdown}
+        totalCount={sortedBreakdown.length}
+        page={categoryPageSafe}
+        totalPages={categoryTotalPages}
+        onPage={setCategoryPage}
+        sort={categorySort}
+        sortOptions={CATEGORY_SORT_OPTIONS}
+        onSort={(value) => {
+          setCategorySort(value);
+          setCategoryPage(1);
+        }}
+        selectedCategory={selectedCategory}
+        onSelect={toggleCategory}
+        detail={detail}
+      />
+    );
+  }
+
   if (error) {
     return (
       <div className="categorias">
@@ -335,19 +466,12 @@ export default function Categorias() {
       </div>
     );
   }
-  if (accountsStatus === "ready" && !scopeKey && !awaiting) return <NoBankAccount title="Categorias" subject="categories" />;
-
-  const pageStart = (categoryPageSafe - 1) * CATEGORY_PAGE_SIZE + 1;
-  const pageEnd = pageStart + pagedBreakdown.length - 1;
-  const establishmentCount = establishmentBreakdown.length;
-
   return (
     <div className="categorias">
       {heading}
 
-      {phone && <ViewSelector label="Consultar despesas por categoria" options={["Lista", "Distribuição"]} value={view} onChange={setView} />}
       <div className="categorias__grid">
-        {(!phone || view === "Distribuição") && <CategorySection title="Despesas por categoria" className="categorias__card">
+        <CategorySection title="Despesas por categoria" className="categorias__card">
           {loading ? (
             <div className="categorias__donut-loading">
               <Skeleton width="15rem" height="15rem" style={{ borderRadius: "50%" }} />
@@ -363,7 +487,7 @@ export default function Categorias() {
                 aria-label={`Gráfico das despesas por categoria ${periodPhrase}. Os valores de cada categoria estão na lista Categorias.`}
               >
                 <CategoryDonutChart
-                  height={phone ? 174 : 272}
+                  height={272}
                   formatValue={formatCurrency}
                   data={breakdown}
                   onSliceClick={toggleCategory}
@@ -390,9 +514,9 @@ export default function Categorias() {
               )}
             </div>
           )}
-        </CategorySection>}
+        </CategorySection>
 
-        {(!phone || view === "Lista") && <CategorySection
+        <CategorySection
           title="Categorias"
           className="categorias__card"
           action={
@@ -434,14 +558,6 @@ export default function Categorias() {
                   <span className="categorias__page-count">
                     {pageStart}–{pageEnd} de {sortedBreakdown.length}
                   </span>
-                  {phone ? (
-                    <label className="categorias__page-select">
-                      Página
-                      <select value={categoryPageSafe} onChange={(event) => setCategoryPage(Number(event.target.value))}>
-                        {Array.from({ length: categoryTotalPages }, (_, i) => <option key={i} value={i + 1}>{i + 1} de {categoryTotalPages}</option>)}
-                      </select>
-                    </label>
-                  ) : (
                   <div className="categorias__pages">
                     {Array.from({ length: categoryTotalPages }, (_, i) => i + 1).map((pageNumber) => (
                       <button
@@ -458,109 +574,14 @@ export default function Categorias() {
                       </button>
                     ))}
                   </div>
-                  )}
                 </nav>
               )}
             </>
           )}
-        </CategorySection>}
+        </CategorySection>
       </div>
 
-      {!loading && selectedCategory && (
-        <section
-          ref={drilldownRef}
-          className={`categorias__detail${cutImpact ? " categorias__detail--with-aside" : ""}`}
-          aria-labelledby="categorias-detail-title"
-        >
-          <div className="categorias__detail-main">
-            <header className="categorias__detail-head">
-              <h2 id="categorias-detail-title" className="categorias__detail-title">
-                {selectedCategory}
-              </h2>
-              <p className="categorias__detail-note">
-                {formatCurrency(selectedCategoryAmount)} {periodPhrase}
-                {establishmentCount > 0 &&
-                  `, em ${establishmentCount} ${establishmentCount === 1 ? "estabelecimento" : "estabelecimentos"}`}
-              </p>
-            </header>
-
-            {establishmentCount === 0 ? (
-              <p className="categorias__hint">Nenhuma transação encontrada.</p>
-            ) : (
-              <EstablishmentList
-                data={establishmentBreakdown}
-                expandedNames={expandedEstablishments}
-                onToggle={toggleEstablishment}
-                detailsQuery={{
-                  ...scopeQuery,
-                  from: range.from,
-                  to: range.to,
-                  type: "Expense",
-                  category: selectedCategory,
-                  refresh: dataRefreshKey,
-                }}
-              />
-            )}
-          </div>
-
-          {cutImpact && (
-            <CategorySection title="Simular um corte" className="categorias__impact">
-              <div className="categorias__impact-rates" role="radiogroup" aria-label="Quanto cortar">
-                {CUT_RATE_OPTIONS.map((rate) => (
-                  <button
-                    key={rate}
-                    type="button"
-                    role="radio"
-                    aria-checked={cutRate === rate}
-                    className={`categorias__segment ${cutRate === rate ? "categorias__segment--active" : ""}`}
-                    onClick={() => setCutRate(rate)}
-                  >
-                    {formatPercentage(rate * 100)}
-                  </button>
-                ))}
-              </div>
-
-              <p className="categorias__impact-sentence">
-                {cutImpactSentence(selectedCategory, selectedCategoryAmount, cutRate, cutImpact)}
-              </p>
-
-              <dl className="categorias__impact-targets">
-                <div className="categorias__impact-target">
-                  <dt>Reserva de emergência</dt>
-                  <dd>
-                    {formatCurrency(cutImpact.reserveImpact.current)}
-                    <span className="categorias__impact-arrow" aria-hidden="true">
-                      →
-                    </span>
-                    <span className="categorias__sr-only">passaria a</span>
-                    <strong>{formatCurrency(cutImpact.reserveImpact.afterCut)}</strong>
-                  </dd>
-                </div>
-
-                {cutImpact.goalImpact && (
-                  <div className="categorias__impact-target">
-                    <dt>Meta: {cutImpact.goalImpact.name}</dt>
-                    <dd>
-                      Faltam {formatCurrency(cutImpact.goalImpact.remainingBefore)}
-                      <span className="categorias__impact-arrow" aria-hidden="true">
-                        →
-                      </span>
-                      <span className="categorias__sr-only">passaria a</span>
-                      <strong>faltam {formatCurrency(cutImpact.goalImpact.remainingAfter)}</strong>
-                    </dd>
-                  </div>
-                )}
-              </dl>
-
-              {!cutImpact.goalImpact && (
-                <p className="categorias__impact-hint">
-                  Cadastre uma meta em Investimentos para ver quanto esse corte aproxima você dela.
-                </p>
-              )}
-            </CategorySection>
-          )}
-        </section>
-      )}
+      {detail}
     </div>
   );
 }

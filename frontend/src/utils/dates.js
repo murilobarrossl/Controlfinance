@@ -19,8 +19,27 @@ export function brToIso(text) {
   return `${match[3]}-${match[2]}-${match[1]}`;
 }
 
-export function todayIso() {
-  const now = new Date();
+export function localIsoDate(date) {
   const pad = (n) => String(n).padStart(2, "0");
-  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+export function todayIso() {
+  return localIsoDate(new Date());
+}
+
+const SHORT_DAY = new Intl.DateTimeFormat("pt-BR", { day: "numeric", month: "short", timeZone: "UTC" });
+const WEEKDAY = new Intl.DateTimeFormat("pt-BR", { weekday: "short", timeZone: "UTC" });
+
+export function dayLabel(dateStr) {
+  const key = dateStr.slice(0, 10);
+  const now = new Date();
+  const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+  const date = new Date(`${key}T00:00:00Z`);
+  const year = key.slice(0, 4) !== String(now.getFullYear()) ? ` ${key.slice(0, 4)}` : "";
+  const short = `${SHORT_DAY.format(date).replace(".", "").replace(" de ", " ")}${year}`;
+  if (key === localIsoDate(now)) return { name: "Hoje", date: short };
+  if (key === localIsoDate(yesterday)) return { name: "Ontem", date: short };
+  const weekday = WEEKDAY.format(date).replace(".", "");
+  return { name: weekday.charAt(0).toUpperCase() + weekday.slice(1), date: short };
 }

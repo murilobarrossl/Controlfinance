@@ -55,6 +55,7 @@ public class AppDbContext : DbContext, IDataProtectionKeyContext
     public DbSet<PayrollObligationEvent> PayrollObligationEvents => Set<PayrollObligationEvent>();
     public DbSet<CashClosing> CashClosings => Set<CashClosing>();
     public DbSet<CashClosingItem> CashClosingItems => Set<CashClosingItem>();
+    public DbSet<UserDataVersion> UserDataVersions => Set<UserDataVersion>();
     public DbSet<Microsoft.AspNetCore.DataProtection.EntityFrameworkCore.DataProtectionKey> DataProtectionKeys => Set<Microsoft.AspNetCore.DataProtection.EntityFrameworkCore.DataProtectionKey>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -139,6 +140,14 @@ public class AppDbContext : DbContext, IDataProtectionKeyContext
              .WithMany()
              .HasForeignKey(b => b.UserId)
              .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // Fora da linha de Users: o incremento no fim de cada sync não disputa o lock da linha do usuário.
+        modelBuilder.Entity<UserDataVersion>(e =>
+        {
+            e.HasKey(x => x.UserId);
+            e.Property(x => x.UserId).ValueGeneratedNever();
+            e.HasOne<User>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<BankBalanceObservation>(e =>

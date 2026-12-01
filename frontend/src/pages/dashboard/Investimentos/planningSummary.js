@@ -15,8 +15,8 @@ export function summarize(entries) {
   };
 }
 
-export function summaryNote({ count, withoutAmount, stale }) {
-  const parts = [count === 1 ? "1 investimento" : `${count} investimentos`];
+export function summaryNote({ count, withoutAmount, stale }, [one, many] = ["investimento", "investimentos"]) {
+  const parts = [count === 1 ? `1 ${one}` : `${count} ${many}`];
   if (withoutAmount) parts.push(withoutAmount === 1 ? "1 sem saldo informado" : `${withoutAmount} sem saldo informado`);
   if (stale) parts.push("inclui último saldo informado");
   return parts.join(" · ");

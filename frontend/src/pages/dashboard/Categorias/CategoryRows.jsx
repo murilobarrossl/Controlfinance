@@ -3,7 +3,7 @@ import TransactionDetails from "../../../components/dashboard/TransactionDetails
 import { ChevronDownIcon } from "../../../components/ui/icons/FeatureIcons.jsx";
 import { formatCurrency, formatDate, formatPercentage } from "../../../utils/financeMath.js";
 
-function countLabel(count) {
+export function countLabel(count) {
   return `${count} lançamento${count === 1 ? "" : "s"}`;
 }
 

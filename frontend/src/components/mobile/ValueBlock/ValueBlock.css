@@ -1,0 +1,90 @@
+.value-block {
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+}
+
+.value-block .money--hero {
+  font-size: min(var(--m-font-hero), 13cqi);
+}
+
+.value-block .money--hero.money--long {
+  font-size: min(calc(var(--m-font-hero) * 0.8), 10.5cqi);
+}
+
+.value-block .money--value {
+  font-size: min(var(--m-font-value), 12.5cqi);
+}
+
+.value-block .money--value.money--long {
+  font-size: min(calc(var(--m-font-value) * 0.86), 10.5cqi);
+}
+
+.value-block > dd {
+  margin: 0;
+}
+
+.value-block__label {
+  color: var(--color-text-secondary);
+  font-size: var(--m-font-meta);
+  line-height: var(--m-leading-body);
+}
+
+.value-block--hero .value-block__label {
+  font-size: var(--m-font-label);
+}
+
+.value-block__value {
+  max-width: 100%;
+  margin-top: var(--m-space-1);
+}
+
+.value-block--hero .value-block__value {
+  margin-top: var(--m-space-2);
+}
+
+.value-block__trend {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--m-space-1);
+  margin-top: var(--m-space-2);
+  font-size: var(--m-font-meta);
+  font-variant-numeric: tabular-nums;
+  line-height: var(--m-leading-body);
+}
+
+.value-block__trend svg {
+  width: 0.875rem;
+  height: 0.875rem;
+}
+
+.value-block__trend > span {
+  display: inline-flex;
+}
+
+.value-block__trend--positive {
+  color: var(--color-income);
+}
+
+.value-block__trend--negative {
+  color: var(--color-negative);
+}
+
+.value-block__trend--neutral {
+  color: var(--color-neutral);
+}
+
+.value-block__meta {
+  margin-top: var(--m-space-1);
+  color: var(--color-text-tertiary);
+  font-size: var(--m-font-meta);
+  line-height: var(--m-leading-body);
+}
+
+.value-block__trend + .value-block__meta {
+  margin-top: var(--m-space-1);
+}

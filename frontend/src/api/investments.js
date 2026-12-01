@@ -25,3 +25,7 @@ export const getInvestmentDashboard = (integrationId, { signal }) =>
 export const linkedResources = (investments, reserves, signal) => apiFetch("/investments/linked-resources", {
   method: "POST", body: JSON.stringify({ investments, reserves }), signal,
 });
+
+export const investmentHistorySeries = (investments, reserves, signal) => apiFetch("/investments/history-series", {
+  method: "POST", body: JSON.stringify({ investments, reserves }), signal,
+});

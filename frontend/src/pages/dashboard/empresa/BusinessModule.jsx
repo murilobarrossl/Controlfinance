@@ -10,15 +10,17 @@ const UNAVAILABLE = "Ainda não disponível.";
 // "Em preparação" fica no título e cada tabela diz "Ainda não disponível." em vez de "Nenhum
 // registro": nada é consultado, então não pode parecer uma busca que voltou vazia. Ao implementar
 // um módulo, passe ready e o emptyText real de cada tabela.
-export default function BusinessModule({ title, ready = false, actions, status, children }) {
+export default function BusinessModule({ title, ready = false, actions, status, header, children }) {
   usePageTitle(title);
   return (
     <div className="biz-module">
-      <header className="biz-module__header">
-        <SectionHeading title={title} level={1} status={status} />
-        {!ready && <StatusPill status="Pending">Em preparação</StatusPill>}
-        {actions && <div className="biz-module__actions">{actions}</div>}
-      </header>
+      {header ?? (
+        <header className="biz-module__header">
+          <SectionHeading title={title} level={1} status={status} />
+          {!ready && <StatusPill status="Pending">Em preparação</StatusPill>}
+          {actions && <div className="biz-module__actions">{actions}</div>}
+        </header>
+      )}
       {children}
     </div>
   );

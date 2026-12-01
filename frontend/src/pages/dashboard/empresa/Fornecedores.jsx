@@ -10,12 +10,15 @@ import Skeleton from "../../../components/ui/Skeleton/Skeleton.jsx";
 import Pager from "../../../components/ui/Pager/Pager.jsx";
 import { getSuppliers, getSuppliersSummary } from "../../../api/suppliers.js";
 import { paymentMethodLabel } from "../../../utils/employees.js";
+import usePhoneLayout from "../../../hooks/usePhoneLayout.js";
+import FornecedoresMobile from "./FornecedoresMobile.jsx";
 import "./RegistryList.css";
 
 const PAGE_SIZE = 25;
 
 export default function Fornecedores() {
   const navigate = useNavigate();
+  const phone = usePhoneLayout();
   const [searchInput, setSearchInput] = useState("");
   const search = useDebounced(searchInput.trim(), 350);
   const [refreshKey, setRefreshKey] = useState(0);
@@ -36,6 +39,33 @@ export default function Fornecedores() {
     setFormOpen(false);
     setRefreshKey((k) => k + 1);
     navigate(`/dashboard/fornecedores/${saved.id}`);
+  }
+
+  if (phone) {
+    return (
+      <>
+        <FornecedoresMobile
+          title="Fornecedores"
+          onRegister={() => setFormOpen(true)}
+          summary={summary}
+          summaryError={summaryError}
+          searchInput={searchInput}
+          onSearchInput={setSearchInput}
+          hasRecords={hasRecords}
+          noSuppliersAtAll={noSuppliersAtAll}
+          listError={listError}
+          shown={shown}
+          loaded={loaded}
+          refreshing={refreshing}
+          items={items}
+          totalCount={totalCount}
+          totalPages={totalPages}
+          page={page}
+          onPage={setPage}
+        />
+        {formOpen && <SupplierFormDialog categories={summary?.categories ?? []} onClose={() => setFormOpen(false)} onSaved={handleSaved} />}
+      </>
+    );
   }
 
   return (
@@ -79,7 +109,7 @@ export default function Fornecedores() {
               <p className="registry__error">{listError}</p>
             ) : (
               <div className="registry__table-wrap">
-                <table className={`biz-table registry__table${refreshing ? " registry__table--refreshing" : ""}`} aria-busy={!loaded}>
+                <table className={`biz-table registry__table registry__table--suppliers${refreshing ? " registry__table--refreshing" : ""}`} aria-busy={!loaded}>
                   <thead>
                     <tr>
                       <th scope="col">Fornecedor</th>

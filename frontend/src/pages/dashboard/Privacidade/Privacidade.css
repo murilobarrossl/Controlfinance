@@ -388,6 +388,14 @@
     display: flex;
   }
 
+  .privacidade__menu-item--active {
+    background-color: transparent;
+  }
+
+  .privacidade__menu-item--active::after {
+    content: none;
+  }
+
 }
 
 @media (max-width: 520px) {

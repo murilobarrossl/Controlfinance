@@ -1,6 +1,5 @@
 import usePageView from "../../../hooks/usePageView.js";
 import usePhoneLayout from "../../../hooks/usePhoneLayout.js";
-import { ViewSelector } from "../../../components/ui/MobileViews/MobileViews.jsx";
 import { financialTone, transactionTone } from "../../../utils/financialTone.js";
 import { CHART_COLORS } from "../../../components/charts/chartTheme.js";
 import { useEffect, useMemo, useState } from "react";
@@ -13,6 +12,7 @@ import { isAbortError } from "../../../api/client.js";
 import { useAuth } from "../../../context/AuthContext.jsx";
 import { useAccount } from "../../../context/AccountContext.jsx";
 import NoBankAccount from "../../../components/dashboard/NoBankAccount/NoBankAccount.jsx";
+import BankSwitcher from "../../../components/mobile/BankSwitcher/BankSwitcher.jsx";
 import SectionHeading from "../../../components/ui/SectionHeading/SectionHeading.jsx";
 import BankSyncStatus from "../../../components/dashboard/BankSyncStatus/BankSyncStatus.jsx";
 import useBankSync from "../../../hooks/useBankSync.js";
@@ -40,6 +40,7 @@ import CardOverview from "./CardOverview.jsx";
 import DashboardSection from "../../../components/dashboard/DashboardPanel/DashboardPanel.jsx";
 import DashboardMetric from "../../../components/dashboard/DashboardMetric/DashboardMetric.jsx";
 import { isBusinessHolder } from "../../../utils/holder.js";
+import DashboardMobile from "./DashboardMobile.jsx";
 import "./DashboardHome.css";
 import usePageTitle from "../../../hooks/usePageTitle.js";
 
@@ -76,7 +77,7 @@ function welcomeTitle(name) {
   return firstName ? `Bem-vindo(a), ${firstName}` : "Bem-vindo(a)";
 }
 
-function DashboardHomeSkeleton({ title, phone, personal, awaiting }) {
+function DashboardHomeSkeleton({ title, personal, awaiting }) {
   return (
     <div className="dashboard-home" aria-busy="true">
       <div className="dashboard-home__header">
@@ -94,7 +95,7 @@ function DashboardHomeSkeleton({ title, phone, personal, awaiting }) {
         />
       </div>
 
-      {!phone && <div className="dashboard-home__grid">
+      <div className="dashboard-home__grid">
         <DashboardSection
           title={
             <>
@@ -114,7 +115,7 @@ function DashboardHomeSkeleton({ title, phone, personal, awaiting }) {
         >
           <Skeleton width="100%" height="220px" />
         </DashboardSection>
-      </div>}
+      </div>
 
       {awaiting && <DashboardSummaries personal={personal} pending />}
     </div>
@@ -125,7 +126,6 @@ function DashboardHomeSkeleton({ title, phone, personal, awaiting }) {
 export default function DashboardHome({ heading } = {}) {
   usePageTitle("Dashboard inteligente");
   const phone = usePhoneLayout();
-  const [mobileView, setMobileView] = usePageView("dashboardView", "Categorias");
   const { user } = useAuth();
   const navigate = useNavigate();
   const { connectors, accountsStatus, effectiveScope, scopeKey, scopeQuery, dataRefreshKey } = useAccount();
@@ -222,13 +222,19 @@ export default function DashboardHome({ heading } = {}) {
 
   useReportRefreshFailure(resultFailed(currentResult(result, requestKey)) || resultFailed(currentResult(cardResult, cardsKey)));
 
-  if (error) return <p className="dashboard-home__error">{error}</p>;
-
   const title = heading ?? welcomeTitle(user?.name);
-  if (accountsStatus === "ready" && !scopeKey && !awaiting) return <NoBankAccount title={title} subject="dashboard" />;
-  if (loading) return <DashboardHomeSkeleton title={title} phone={phone} personal={!isBusinessHolder(user)} awaiting={awaiting} />;
+  const personal = !isBusinessHolder(user);
 
-  if (!summary?.account) return <NoBankAccount title={title} subject="dashboard" />;
+  if (error) return phone ? <DashboardMobile title={title} personal={personal} state="error" error={error} /> : <p className="dashboard-home__error">{error}</p>;
+
+  if (accountsStatus === "ready" && !scopeKey && !awaiting) return <NoBankAccount title={title} subject="dashboard" />;
+  if (loading) {
+    return phone
+      ? <DashboardMobile title={title} personal={personal} state="loading" awaiting={awaiting} />
+      : <DashboardHomeSkeleton title={title} personal={personal} awaiting={awaiting} />;
+  }
+
+  if (!summary?.account) return <NoBankAccount title={title} subject="dashboard" actions={phone ? <BankSwitcher /> : null} />;
 
   const { account, totalIncome, totalExpense, categoryExpenses } = summary;
   // O Dashboard usa o escopo da conta do cabeçalho. Conta sem conexão
@@ -278,30 +284,56 @@ export default function DashboardHome({ heading } = {}) {
     .groups.flatMap((group) => group.cards)
     .map((card) => cardPickerOption(card, cardBrand(card, connectorsMap)));
 
-  const views = activeCard ? ["Categorias", "Cartão", "Atividade"] : ["Categorias", "Atividade"];
-  const view = views.includes(mobileView) ? mobileView : views[0];
+  const cardHint = isCardView && (
+    <div className="dashboard-home__account-controls">
+      <span className="dashboard-home__account-hint">
+        Você está vendo um cartão de crédito, não uma conta bancária: veja fatura, limite e parcelas em{" "}
+        <Link to="/dashboard/cartoes">Cartões</Link>.
+      </span>
+    </div>
+  );
+  const enrichmentHint = effectiveScope?.enrichmentPending && (
+    <div className="dashboard-home__account-controls">
+      <span className="dashboard-home__account-hint">
+        O banco ainda está classificando parte das transações. Até terminar, uma transferência entre suas
+        contas pode aparecer como entrada e saída.
+      </span>
+    </div>
+  );
+
+  if (phone) {
+    return (
+      <DashboardMobile
+        title={title}
+        personal={personal}
+        data={{
+          account,
+          isCardView,
+          notes: (cardHint || enrichmentHint) && <div className="dh-m__notes">{cardHint}{enrichmentHint}</div>,
+          totalIncome,
+          totalExpense,
+          monthlyBalance,
+          percentageSpent,
+          monthlyTrend,
+          donutData,
+          openCategory,
+          activeCard,
+          availableCards,
+          cardOptions,
+          onSelectCard: setMobileCardId,
+          refreshKey: dataRefreshKey,
+        }}
+      />
+    );
+  }
 
   return (
     <div className="dashboard-home">
       <div className="dashboard-home__header">
         <SectionHeading title={title} level={1} status={<BankSyncStatus />} />
 
-        {isCardView && (
-          <div className="dashboard-home__account-controls">
-            <span className="dashboard-home__account-hint">
-              Você está vendo um cartão de crédito, não uma conta bancária: veja fatura, limite e parcelas em{" "}
-              <Link to="/dashboard/cartoes">Cartões</Link>.
-            </span>
-          </div>
-        )}
-        {effectiveScope?.enrichmentPending && (
-          <div className="dashboard-home__account-controls">
-            <span className="dashboard-home__account-hint">
-              O banco ainda está classificando parte das transações. Até terminar, uma transferência entre suas
-              contas pode aparecer como entrada e saída.
-            </span>
-          </div>
-        )}
+        {cardHint}
+        {enrichmentHint}
       </div>
 
       <div className="dashboard-home__stats summary-dividers summary-dividers--four">
@@ -309,20 +341,20 @@ export default function DashboardHome({ heading } = {}) {
           label={isCardView ? "Saldo do cartão (informado pelo banco)" : "Saldo em conta"}
           value={formatCurrency(account.balance)}
           valueTone={isCardView ? "default" : financialTone(account.balance)}
-          trend={phone ? undefined : balanceTrend}
+          trend={balanceTrend}
           secondaryLines={account.balanceIncomplete ? [{ label: "Saldo", value: "Aguardando sincronização" }] : []}
         />
         <DashboardMetric
           label="Entradas do mês"
           value={formatCurrency(totalIncome)}
           valueTone={financialTone(totalIncome)}
-          trend={phone ? undefined : incomeTrend}
+          trend={incomeTrend}
         />
         <DashboardMetric
           label="Saídas do mês"
           value={formatCurrency(totalExpense)}
           valueTone={transactionTone("Expense", totalExpense)}
-          trend={phone ? undefined : expenseTrend}
+          trend={expenseTrend}
         />
         <DashboardMetric
           label="Resultado do mês"
@@ -332,32 +364,29 @@ export default function DashboardHome({ heading } = {}) {
         />
       </div>
 
-      {phone && <ViewSelector label="Consultar no painel" options={views} value={view} onChange={setMobileView} />}
-      {(!phone || view === "Categorias") && <div className="dashboard-home__grid">
-        {!phone && (
-          <DashboardSection
-            title={
-              <>
-                Receitas x despesas{" "}
-                <span className="dashboard-home__title-note">(últimos {TREND_MONTHS} meses)</span>
-              </>
-            }
-          >
-            <AreaTrendChart
-              height={220}
-              formatValue={formatCurrency}
-              series={[
-                { key: "Receitas", color: CHART_COLORS.income },
-                { key: "Despesas", color: CHART_COLORS.expense, strokeDasharray: "6 4" },
-              ]}
-              data={monthlyTrend}
-              badge={{ value: formatPercentage(savingsRate), label: "Taxa de poupança", tone: financialTone(savingsRate) }}
-            />
+      <div className="dashboard-home__grid">
+        <DashboardSection
+          title={
+            <>
+              Receitas x despesas{" "}
+              <span className="dashboard-home__title-note">(últimos {TREND_MONTHS} meses)</span>
+            </>
+          }
+        >
+          <AreaTrendChart
+            height={220}
+            formatValue={formatCurrency}
+            series={[
+              { key: "Receitas", color: CHART_COLORS.income },
+              { key: "Despesas", color: CHART_COLORS.expense, strokeDasharray: "6 4" },
+            ]}
+            data={monthlyTrend}
+            badge={{ value: formatPercentage(savingsRate), label: "Taxa de poupança", tone: financialTone(savingsRate) }}
+          />
 
-          </DashboardSection>
-        )}
+        </DashboardSection>
 
-        {(!phone || view === "Categorias") && <DashboardSection
+        <DashboardSection
           title={
             <>
               Principais categorias <span className="dashboard-home__title-note">(mês atual)</span>
@@ -369,7 +398,7 @@ export default function DashboardHome({ heading } = {}) {
           ) : (
             <CategoryDonutChart
               palette={NEUTRAL_DONUT_SHADES}
-              height={phone ? 146 : 220}
+              height={220}
               formatValue={formatCurrency}
               data={donutData}
               // Soma das próprias fatias, não totalExpense: despesas sem categoria não entram em
@@ -379,12 +408,11 @@ export default function DashboardHome({ heading } = {}) {
               onSliceClick={openCategory}
             />
           )}
-        </DashboardSection>}
-      </div>}
+        </DashboardSection>
+      </div>
 
       {activeCard && (
         <DashboardSection
-          hidden={phone && view !== "Cartão"}
           className="dashboard-home__card-block"
           title="Seu cartão"
           action={
@@ -393,7 +421,7 @@ export default function DashboardHome({ heading } = {}) {
                 id="dashboard-trocar-cartao"
                 options={cardOptions}
                 value={activeCard.id}
-                onChange={phone ? setMobileCardId : setDesktopCardId}
+                onChange={setDesktopCardId}
                 triggerLabel="Trocar"
                 ariaLabel="Trocar o cartão mostrado aqui"
               />
@@ -409,7 +437,7 @@ export default function DashboardHome({ heading } = {}) {
         </DashboardSection>
       )}
 
-      <DashboardSummaries key={user?.id} hidden={phone && view !== "Atividade"} personal={!isBusinessHolder(user)} />
+      <DashboardSummaries key={user?.id} personal={personal} />
 
       <ConfirmDialog
         open={cardConfirmOpen}
@@ -418,7 +446,7 @@ export default function DashboardHome({ heading } = {}) {
         cancelLabel="Cancelar"
         onConfirm={() => {
           setCardConfirmOpen(false);
-          navigate("/dashboard/cartoes", phone ? { state: { cardId: activeCard?.id } } : undefined);
+          navigate("/dashboard/cartoes");
         }}
         onClose={() => setCardConfirmOpen(false)}
       />

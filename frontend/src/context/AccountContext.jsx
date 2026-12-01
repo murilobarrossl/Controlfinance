@@ -7,6 +7,7 @@ import { buildScopes, resolveScope } from "../utils/accountScopes.js";
 import { useAuth } from "./AuthContext.jsx";
 import { BANK_CONNECTIONS_CHANGED } from "../services/polpConnection.js";
 import { hasRefreshFailures } from "../hooks/useRefreshFailure.js";
+import useDataChangeStream from "../hooks/useDataChangeStream.js";
 
 const AccountContext = createContext(null);
 const ENDED_CONNECTION_STATUSES = new Set(["REVOKED", "EXPIRED", "REJECTED"]);
@@ -169,6 +170,8 @@ function OwnedAccountProvider({ children }) {
     setConnectionsRefreshing(true);
     setDataRefreshKey((key) => key + 1);
   }, []);
+
+  useDataChangeStream(refreshData, dataRefreshKey);
 
   // Desconecta um banco inteiro (conta corrente + cartão da mesma conexão). O aviso diz o que
   // realmente aconteceu do lado da Polp: "pedido aceito" ou "pendente", nunca "excluído" sem

@@ -1,4 +1,3 @@
-import { MobileDisclosure } from "../../../components/ui/MobileViews/MobileViews.jsx";
 import { transactionTone } from "../../../utils/financialTone.js";
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
@@ -12,10 +11,10 @@ import StatusPill from "../../../components/ui/StatusPill/StatusPill.jsx";
 import CreditCardVisual from "../../../components/dashboard/CreditCardVisual/CreditCardVisual.jsx";
 import { formatCurrency } from "../../../utils/financeMath.js";
 
-const RECENT_LIMIT = 5;
-const STATUS_LABELS = { Pending: "Pendente", Paid: "Pago", Overdue: "Atrasado" };
+export const CARD_RECENT_LIMIT = 5;
+export const STATUS_LABELS = { Pending: "Pendente", Paid: "Pago", Overdue: "Atrasado" };
 
-function formatShortDate(value) {
+export function formatShortDate(value) {
   const date = new Date(value);
   if (!value || Number.isNaN(date.getTime())) return "—";
   const sameYear = date.getUTCFullYear() === new Date().getUTCFullYear();
@@ -30,15 +29,14 @@ function formatShortDate(value) {
     .replace(/ de /g, " ");
 }
 
-function RecentTransactions({ card, refreshKey }) {
-  const requestKey = refreshKeyOf(card.id, refreshKey);
+export function useCardRecent(cardId, refreshKey) {
+  const requestKey = refreshKeyOf(cardId, refreshKey);
   const [result, setResult] = useState(null);
-  const loading = !currentResult(result, requestKey);
 
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
-    getRecentTransactions({ bankAccountId: card.id, limit: RECENT_LIMIT }, { signal })
+    getRecentTransactions({ bankAccountId: cardId, limit: CARD_RECENT_LIMIT }, { signal })
       .then((items) => {
         if (!signal.aborted) setResult({ key: requestKey, items: items ?? [], error: "" });
       })
@@ -47,13 +45,22 @@ function RecentTransactions({ card, refreshKey }) {
         setResult((prev) => failedRefresh(prev, { key: requestKey, items: [], error: err.message || "Não foi possível carregar os lançamentos." }));
       });
     return () => controller.abort();
-  }, [card.id, requestKey]);
+  }, [cardId, requestKey]);
   useReportRefreshFailure(resultFailed(currentResult(result, requestKey)));
 
-  if (loading) {
+  const shown = currentResult(result, requestKey);
+  if (!shown) return { status: "loading", items: [] };
+  if (shown.error) return { status: "error", error: shown.error, items: [] };
+  return { status: "ready", items: shown.items };
+}
+
+function RecentTransactions({ card, refreshKey }) {
+  const recent = useCardRecent(card.id, refreshKey);
+
+  if (recent.status === "loading") {
     return (
       <ul className="card-overview__rows" aria-busy="true">
-        {Array.from({ length: RECENT_LIMIT }, (_, i) => (
+        {Array.from({ length: CARD_RECENT_LIMIT }, (_, i) => (
           <li key={i} className="card-overview__row">
             <Skeleton width="3rem" />
             <Skeleton width="70%" />
@@ -64,21 +71,21 @@ function RecentTransactions({ card, refreshKey }) {
     );
   }
 
-  if (result.error) {
+  if (recent.status === "error") {
     return (
       <p className="card-overview__error" role="alert">
-        {result.error}
+        {recent.error}
       </p>
     );
   }
 
-  if (result.items.length === 0) {
+  if (recent.items.length === 0) {
     return <p className="card-overview__hint">Nenhum lançamento neste cartão.</p>;
   }
 
   return (
     <ul className="card-overview__rows">
-      {result.items.map((t) => {
+      {recent.items.map((t) => {
         const isIncome = t.type === "Income";
         return (
           <li key={t.id} className="card-overview__row">
@@ -124,9 +131,7 @@ export default function CardOverview({ card, cardholderName, onOpenCards, refres
             Últimos lançamentos
           </h4>
         </header>
-        <MobileDisclosure label="Últimos lançamentos">
-          <RecentTransactions card={card} refreshKey={refreshKey} />
-        </MobileDisclosure>
+        <RecentTransactions card={card} refreshKey={refreshKey} />
         <Link to="/dashboard/cartoes" state={{ cardId: card.id, openStatement: true }} className="card-overview__link">
           Ver extrato completo
         </Link>

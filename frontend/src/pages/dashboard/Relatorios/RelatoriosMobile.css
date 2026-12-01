@@ -1,0 +1,326 @@
+.dashboard-content > .relatorios.rel-m {
+  gap: var(--m-space-5);
+}
+
+.rel-m__controls {
+  display: flex;
+  align-items: center;
+  gap: var(--m-space-2);
+  margin-inline: calc(-1 * var(--dash-gutter, 1rem));
+  margin-top: calc(-1 * var(--m-space-2));
+  padding: var(--m-space-1) var(--dash-gutter, 1rem);
+  overflow-x: auto;
+  scrollbar-width: none;
+  overscroll-behavior-x: contain;
+}
+
+.rel-m__controls::-webkit-scrollbar {
+  display: none;
+}
+
+.rel-m__kpi-value .money > span {
+  white-space: nowrap;
+}
+
+.rel-m__sheet-totals {
+  margin: 0;
+}
+
+.rel-m__kpi {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--m-space-1) var(--m-space-4);
+  min-width: 0;
+  padding-block: var(--m-space-3);
+}
+
+.rel-m__kpi:last-child {
+  margin-top: var(--m-space-2);
+  padding-top: var(--m-space-4);
+  border-top: 1px solid var(--m-hairline);
+}
+
+.rel-m__kpi-label {
+  color: var(--color-text-secondary);
+  font-size: var(--m-font-label);
+  line-height: var(--m-leading-snug);
+}
+
+.rel-m__kpi-value {
+  margin: 0 0 0 auto;
+  min-width: 0;
+  text-align: end;
+}
+
+.rel-m__kpi-value .money {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  white-space: normal;
+}
+
+.rel-m__note {
+  margin: var(--m-space-3) 0 0;
+  color: var(--color-text-tertiary);
+  font-size: var(--m-font-meta);
+  line-height: var(--m-leading-body);
+  text-wrap: pretty;
+}
+
+.rel-m__days .money {
+  animation: rel-m-reveal 360ms var(--m-ease) both;
+}
+
+@keyframes rel-m-reveal {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+}
+
+.rel-m__notice {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--m-space-3);
+  margin-bottom: var(--m-space-3);
+  padding: var(--m-space-3);
+  border-radius: var(--m-radius-control);
+  background-color: var(--m-surface-2);
+}
+
+.rel-m__notice p {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--m-font-meta);
+  line-height: var(--m-leading-body);
+}
+
+.rel-m__days {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  transition: opacity var(--m-duration) ease;
+}
+
+.rel-m__days--refreshing {
+  opacity: 0.55;
+}
+
+.rel-m__days .row-group__list {
+  padding-top: var(--m-space-2);
+}
+
+.rel-m__day-head {
+  margin: var(--m-space-3) 0 0;
+  font: inherit;
+}
+
+.rel-m__day-button {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  width: 100%;
+  min-height: 2.25rem;
+  padding: 0 var(--m-space-1);
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.rel-m__day-button:disabled {
+  cursor: default;
+}
+
+.rel-m__day-name {
+  color: var(--color-text-primary);
+  font-size: var(--m-font-label);
+  font-weight: 500;
+}
+
+.rel-m__day-date {
+  color: var(--color-text-tertiary);
+  font-size: var(--m-font-meta);
+}
+
+.rel-m__day-totals {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0 var(--m-space-3);
+  min-width: 0;
+  margin-inline-start: auto;
+  animation: rel-m-fade 200ms ease both;
+}
+
+.rel-m__day-totals .money {
+  font-size: var(--m-font-meta);
+  font-weight: 500;
+  animation: none;
+}
+
+@keyframes rel-m-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+.rel-m__rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rel-m__item {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: var(--m-space-3);
+  min-height: 3.5rem;
+  padding: 0.625rem var(--m-space-1);
+  isolation: isolate;
+}
+
+.rel-m__row-link {
+  position: absolute;
+  inset: 1px 0;
+  z-index: 0;
+  border-radius: var(--m-radius-control);
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+  user-select: none;
+  -webkit-user-select: none;
+  transition: background-color var(--m-duration-fast) ease;
+}
+
+.rel-m__row-link:active {
+  background-color: var(--m-surface-2);
+}
+
+.rel-m__row-link:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 0;
+}
+
+.rel-m__item > :not(.rel-m__row-link, .rel-m__edit-key) {
+  position: relative;
+  z-index: 1;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.rel-m__text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1875rem;
+  min-width: 0;
+}
+
+.rel-m__title {
+  overflow: hidden;
+  color: var(--color-text-primary);
+  font-size: var(--m-font-body);
+  font-weight: 400;
+  line-height: var(--m-leading-snug);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rel-m__meta {
+  overflow: hidden;
+  color: var(--color-text-tertiary);
+  font-size: var(--m-font-meta);
+  line-height: var(--m-leading-snug);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rel-m__end {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.1875rem;
+  max-width: 44vw;
+  min-width: 0;
+  text-align: end;
+}
+
+.rel-m__end .money {
+  max-width: 100%;
+  font-weight: 500;
+}
+
+.rel-m__flag {
+  color: var(--color-text-tertiary);
+  font-size: var(--m-font-caption);
+  line-height: var(--m-leading-snug);
+  white-space: nowrap;
+}
+
+.rel-m__flag--overdue {
+  color: var(--color-negative);
+}
+
+.rel-m__edit-key {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.rel-m__edit-key:focus-visible {
+  z-index: 2;
+  top: 50%;
+  right: var(--m-space-1);
+  width: auto;
+  height: auto;
+  padding: var(--m-space-2) var(--m-space-3);
+  overflow: visible;
+  clip-path: none;
+  border: 0;
+  border-radius: 999px;
+  background-color: var(--m-surface-3);
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: var(--m-font-meta);
+  outline: 2px solid var(--color-accent);
+  transform: translateY(-50%);
+}
+
+.rel-m__day-button:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+.rel-m__sheet-group + .rel-m__sheet-group {
+  margin-top: var(--m-space-6);
+}
+
+.rel-m__sheet-label {
+  margin: 0 0 var(--m-space-2);
+  color: var(--color-text-secondary);
+  font-size: var(--m-font-meta);
+  font-weight: 500;
+  line-height: var(--m-leading-body);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rel-m__days .money,
+  .rel-m__day-totals {
+    animation: none;
+  }
+
+  .rel-m__days,
+  .rel-m__row-link {
+    transition: none;
+  }
+}

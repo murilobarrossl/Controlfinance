@@ -13,6 +13,12 @@ import Skeleton from "../../../components/ui/Skeleton/Skeleton.jsx";
 import { ChevronDownIcon } from "../../../components/ui/icons/FeatureIcons.jsx";
 import { formatCurrency, formatDate } from "../../../utils/financeMath.js";
 import { formatMonthLong } from "../../../utils/monthLabel.js";
+import usePhoneLayout from "../../../hooks/usePhoneLayout.js";
+import ValueBlock from "../../../components/mobile/ValueBlock/ValueBlock.jsx";
+import StateBlock from "../../../components/mobile/StateBlock/StateBlock.jsx";
+import { ListRowSkeleton } from "../../../components/mobile/ListRow/ListRow.jsx";
+import { CardTransactionRowMobile, DayGroup, MonthStepper } from "./CartoesMobileParts.jsx";
+import { ListPager } from "../../../components/mobile/ListControls/ListControls.jsx";
 import { getMonthsWindow } from "../../../utils/monthlyTrend.js";
 
 const PAGE_SIZE = 25;
@@ -78,6 +84,7 @@ function StatementPager({ page, totalPages, totalCount, loading, onPage }) {
 export default function CardStatement({ card, getBrand, hidden = false }) {
   const location = useLocation();
   const navigate = useNavigate();
+  const phone = usePhoneLayout();
   const { dataRefreshKey } = useAccount();
   const saved = location.state?.cardStatement;
   const [monthOffset, setMonthOffset] = useState(() => saved?.cardId === card.id ? saved.monthOffset : 0);
@@ -152,6 +159,70 @@ export default function CardStatement({ card, getBrand, hidden = false }) {
   }
 
   const brand = getBrand(card);
+  const previousMonth = () => {
+    setMonthOffset((prev) => prev + 1);
+    setPage(1);
+  };
+  const nextMonth = () => {
+    setMonthOffset((prev) => Math.max(0, prev - 1));
+    setPage(1);
+  };
+
+  if (phone) {
+    return (
+      <section hidden={hidden} ref={sectionRef} className="cartoes-m__statement" aria-labelledby="cartoes-extrato">
+        <header className="cartoes-m__statement-head">
+          <h2 id="cartoes-extrato" ref={headingRef} tabIndex={-1} className="cartoes-m__heading">
+            Extrato do cartão
+          </h2>
+          <MonthStepper label={formatMonthLong(month)} onPrev={previousMonth} onNext={nextMonth} nextDisabled={monthOffset === 0} />
+        </header>
+
+        {error ? (
+          <StateBlock tone="error" role="alert" title={error} />
+        ) : (
+          <>
+            <div className="cartoes-m__pair">
+              <div className="cartoes-m__tile">
+                <ValueBlock size="value" label="Compras no mês" value={summary?.totalExpense} loading={!summary} tone={transactionTone("Expense", summary?.totalExpense)} />
+              </div>
+              <div className="cartoes-m__tile">
+                <ValueBlock size="value" label="Pagamentos e estornos" value={summary?.totalIncome} loading={!summary} tone={financialTone(summary?.totalIncome)} />
+              </div>
+            </div>
+
+            <div className="cartoes-m__panel" aria-busy={loading}>
+              {loading ? (
+                <ListRowSkeleton count={6} dense />
+              ) : days.length === 0 ? (
+                <StateBlock title={`Nenhum lançamento deste cartão em ${formatMonthLong(month)}.`} />
+              ) : (
+                days.map((day) => (
+                  <DayGroup key={day.key} dayKey={day.key}>
+                    {day.items.map((t) => (
+                      <CardTransactionRowMobile key={t.id} transaction={t} onOpen={rememberView} />
+                    ))}
+                  </DayGroup>
+                ))
+              )}
+
+              {summary && summary.totalCount > 0 && (
+                <ListPager
+                  label="Páginas do extrato"
+                  page={page}
+                  totalPages={totalPages}
+                  totalCount={summary.totalCount}
+                  countLabel={summary.totalCount === 1 ? "lançamento" : "lançamentos"}
+                  disabled={loading}
+                  onChange={goToPage}
+                />
+              )}
+            </div>
+          </>
+        )}
+      </section>
+    );
+  }
 
   return (
     <section hidden={hidden} ref={sectionRef} className="cartoes__section cartoes__section--statement" aria-labelledby="cartoes-extrato">
@@ -167,18 +238,7 @@ export default function CardStatement({ card, getBrand, hidden = false }) {
             </span>
           </p>
         </div>
-        <RangePicker
-          label={formatMonthLong(month)}
-          onPrev={() => {
-            setMonthOffset((prev) => prev + 1);
-            setPage(1);
-          }}
-          onNext={() => {
-            setMonthOffset((prev) => Math.max(0, prev - 1));
-            setPage(1);
-          }}
-          nextDisabled={monthOffset === 0}
-        />
+        <RangePicker label={formatMonthLong(month)} onPrev={previousMonth} onNext={nextMonth} nextDisabled={monthOffset === 0} />
       </header>
 
       {error ? (

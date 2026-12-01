@@ -11,12 +11,17 @@ import BankSyncStatus from "../../../components/dashboard/BankSyncStatus/BankSyn
 import useBankSync from "../../../hooks/useBankSync.js";
 import { currentResult, failedRefresh, refreshKeyOf, resultFailed } from "../../../utils/refreshKey.js";
 import useReportRefreshFailure from "../../../hooks/useRefreshFailure.js";
-import RangePicker from "../../../components/ui/RangePicker/RangePicker.jsx";
+import MonthNavigator from "../../../components/ui/MonthNavigator/MonthNavigator.jsx";
+import PeriodPicker from "../../../components/mobile/PeriodPicker/PeriodPicker.jsx";
+import PageHeader from "../../../components/mobile/PageHeader/PageHeader.jsx";
+import BankSwitcher from "../../../components/mobile/BankSwitcher/BankSwitcher.jsx";
+import useMonthPeriod from "../../../hooks/useMonthPeriod.js";
 import Skeleton from "../../../components/ui/Skeleton/Skeleton.jsx";
 import { transactionTone } from "../../../utils/financialTone.js";
 import { formatCurrency, formatDate, roundMoney } from "../../../utils/financeMath.js";
 import { formatMonthLong } from "../../../utils/monthLabel.js";
 import usePageTitle from "../../../hooks/usePageTitle.js";
+import { BANK_PENDING_TEXT } from "./payeePayment.js";
 import SummaryMetric from "../ReceitasDespesas/SummaryMetric.jsx";
 import { currentMonthStart, monthParam, parseMonthParam } from "../ReceitasDespesas/cashFormat.js";
 import "../ReceitasDespesas/ReceitasDespesas.css";
@@ -41,9 +46,9 @@ function describe(payment) {
   return { title: "Tributo sem órgão identificado", detail: ["Convênio de arrecadação", account].filter(Boolean).join(" · ") };
 }
 
-function PaymentList({ payments, monthLabel }) {
+function PaymentList({ payments, bankPending }) {
   if (payments.length === 0) {
-    return <p className="receitas-despesas__hint">{`Nenhum pagamento de tributo identificado no banco em ${monthLabel.toLowerCase()}.`}</p>;
+    return <p className="receitas-despesas__hint">{bankPending ? BANK_PENDING_TEXT : "Nenhum pagamento identificado neste mês"}</p>;
   }
   return (
     <ul className="rd-tx taxes__list">
@@ -68,7 +73,7 @@ function PaymentList({ payments, monthLabel }) {
   );
 }
 
-function YearMonths({ year, months, selected, lastMonth, onSelect }) {
+function YearMonths({ year, months, selected, lastMonth, bankPending, onSelect }) {
   const visible = months.filter((m) => Date.UTC(year, m.month - 1, 1) <= lastMonth.getTime());
   return (
     <ol className="taxes__months">
@@ -83,10 +88,10 @@ function YearMonths({ year, months, selected, lastMonth, onSelect }) {
               onClick={() => onSelect(new Date(Date.UTC(year, m.month - 1, 1)))}
             >
               <span className="taxes__month-name">{monthName(year, m.month)}</span>
-              <span className="taxes__month-count">
-                {m.count === 0 ? "Nenhum identificado" : `${m.count} ${m.count === 1 ? "pagamento" : "pagamentos"}`}
-              </span>
-              <span className="taxes__month-total">{m.count === 0 ? "—" : formatCurrency(m.total)}</span>
+              {m.count > 0 && (
+                <span className="taxes__month-count">{`${m.count} ${m.count === 1 ? "pagamento" : "pagamentos"}`}</span>
+              )}
+              <span className="taxes__month-total">{m.count > 0 ? formatCurrency(m.total) : bankPending ? "—" : formatCurrency(0)}</span>
             </button>
           </li>
         );
@@ -104,15 +109,16 @@ export default function Impostos() {
     return parsed && parsed <= lastMonth ? parsed : lastMonth;
   }, [params, lastMonth]);
   const { scopeKey, scopeQuery, dataRefreshKey, accountsStatus } = useAccount();
-  const { awaiting } = useBankSync();
+  const { awaiting, syncing: bankSyncing, pending: bankPending } = useBankSync();
   const phone = usePhoneLayout();
   const [view, setView] = useState("Pagamentos");
-  const paymentHeading = useRef(null);
+  const period = useMonthPeriod(monthParam(month), view === "Meses do ano" ? "ano" : "mes");
+  const paymentSection = useRef(null);
   const focusPayments = useRef(false);
   useEffect(() => {
     if (view === "Pagamentos" && focusPayments.current) {
       focusPayments.current = false;
-      paymentHeading.current?.focus();
+      paymentSection.current?.focus();
     }
   }, [view]);
   const [result, setResult] = useState(null);
@@ -139,10 +145,9 @@ export default function Impostos() {
   if (accountsStatus === "ready" && !scopeKey && !awaiting) return <NoBankAccount title="Impostos" subject="taxes" />;
 
   const goTo = (date) => setParams(monthParam(date) === monthParam(lastMonth) ? {} : { mes: monthParam(date) });
-  const shift = (months) => goTo(new Date(Date.UTC(year, monthNumber - 1 + months, 1)));
-  const shiftYear = (delta) => {
-    const target = new Date(Date.UTC(year + delta, monthNumber - 1, 1));
-    goTo(target > lastMonth ? lastMonth : target);
+  const changePeriod = (periodKey, mode) => {
+    goTo(parseMonthParam(periodKey));
+    setView(mode === "ano" ? "Meses do ano" : "Pagamentos");
   };
 
   const ready = currentResult(result, key);
@@ -150,13 +155,26 @@ export default function Impostos() {
   const label = formatMonthLong(month);
   const yearCount = data?.months?.reduce((sum, m) => sum + m.count, 0) ?? 0;
   const yearTotal = roundMoney(data?.months?.reduce((sum, m) => sum + m.total, 0) ?? 0);
+  const identified = (count, total) =>
+    !data || (count === 0 && bankSyncing) ? <Skeleton width="7rem" height="1.5rem" />
+      : count > 0 ? formatCurrency(total)
+      : bankPending ? BANK_PENDING_TEXT
+      : formatCurrency(0);
 
   return (
     <div className="receitas-despesas taxes">
-      <header className="receitas-despesas__header">
-        <SectionHeading title="Impostos" level={1} status={<BankSyncStatus />} />
-        <RangePicker label={label} onPrev={() => shift(-1)} onNext={() => shift(1)} nextDisabled={month >= lastMonth} />
-      </header>
+      {phone ? (
+        <div className="receitas-despesas__header">
+          <PageHeader title="Impostos" status={<BankSyncStatus />} actions={<BankSwitcher />}>
+            <PeriodPicker period={period} onChange={changePeriod} />
+          </PageHeader>
+        </div>
+      ) : (
+        <header className="receitas-despesas__header">
+          <SectionHeading title="Impostos" level={1} status={<BankSyncStatus />} />
+          <MonthNavigator period={period} onChange={changePeriod} />
+        </header>
+      )}
 
       {ready?.error ? (
         <p className="receitas-despesas__error">{ready.error}</p>
@@ -164,24 +182,26 @@ export default function Impostos() {
         <>
           <div className="taxes__metrics">
             <SummaryMetric
-              label={`Identificado no banco em ${label.toLowerCase()}`}
-              value={!data ? <Skeleton width="7rem" height="1.5rem" /> : data.count === 0 ? "Nenhum identificado" : formatCurrency(data.total)}
+              label="Impostos identificados pelo banco no mês"
+              value={identified(data?.count ?? 0, data?.total)}
               tone={data?.count ? transactionTone("Expense", data.total) : "default"}
             />
             <SummaryMetric
-              label="Impostos identificados no ano"
-              value={!data ? <Skeleton width="7rem" height="1.5rem" /> : yearCount === 0 ? "Nenhum identificado" : formatCurrency(yearTotal)}
+              label="Impostos identificados pelo banco no ano"
+              value={identified(yearCount, yearTotal)}
               tone={yearCount ? transactionTone("Expense", yearTotal) : "default"}
             />
           </div>
 
           {phone && <ViewSelector label="Consultar impostos" options={["Pagamentos", "Meses do ano"]} value={view} onChange={setView} />}
-          <section hidden={phone && view !== "Pagamentos"} className="cash-month__section" aria-labelledby="taxes-payments">
-            <h2 ref={paymentHeading} tabIndex={-1} id="taxes-payments" className="cash-analysis__title">
-              Pagamentos identificados
-              {data && data.count > 0 && <span className="taxes__count">{data.count}</span>}
-            </h2>
-            {data ? <PaymentList payments={data.payments} monthLabel={label} /> : <Skeleton width="100%" height="10rem" />}
+          <section
+            ref={paymentSection}
+            tabIndex={-1}
+            hidden={phone && view !== "Pagamentos"}
+            className="cash-month__section"
+            aria-label={`Pagamentos em ${label.toLowerCase()}`}
+          >
+            {data ? <PaymentList payments={data.payments} bankPending={bankPending} /> : <Skeleton width="100%" height="10rem" />}
           </section>
 
           <section hidden={phone && view !== "Meses do ano"} className="cash-month__section" aria-labelledby="taxes-year">
@@ -189,20 +209,12 @@ export default function Impostos() {
               <h2 id="taxes-year" className="cash-analysis__title">
                 {`Meses de ${year}`}
               </h2>
-              <RangePicker
-                label={String(year)}
-                onPrev={() => shiftYear(-1)}
-                onNext={() => shiftYear(1)}
-                nextDisabled={year >= lastMonth.getUTCFullYear()}
-              />
             </div>
             {data ? (
-              <YearMonths year={year} months={data.months} selected={monthNumber} lastMonth={lastMonth} onSelect={(date) => {
+              <YearMonths year={year} months={data.months} selected={monthNumber} lastMonth={lastMonth} bankPending={bankPending} onSelect={(date) => {
                 goTo(date);
-                if (phone) {
-                  focusPayments.current = true;
-                  setView("Pagamentos");
-                }
+                if (phone) focusPayments.current = true;
+                setView("Pagamentos");
               }} />
             ) : (
               <Skeleton width="100%" height="12rem" />

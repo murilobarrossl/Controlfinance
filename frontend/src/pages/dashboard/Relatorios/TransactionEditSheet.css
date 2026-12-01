@@ -1,0 +1,84 @@
+.rel-m__edit {
+  display: flex;
+  flex-direction: column;
+  gap: var(--m-space-5);
+  padding-top: var(--m-space-2);
+}
+
+.rel-m__field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--m-space-2);
+  min-width: 0;
+}
+
+.rel-m__field-label {
+  color: var(--color-text-secondary);
+  font-size: var(--m-font-meta);
+  font-weight: 500;
+}
+
+.rel-m__field-hint {
+  color: var(--color-text-tertiary);
+  font-size: var(--m-font-meta);
+  line-height: var(--m-leading-body);
+  overflow-wrap: anywhere;
+}
+
+.rel-m__input {
+  width: 100%;
+  min-width: 0;
+  height: var(--m-touch);
+  padding: 0 var(--m-space-3);
+  border: 0;
+  border-radius: var(--m-radius-control);
+  background-color: var(--m-surface-1);
+  box-shadow: inset 0 0 0 1px var(--m-hairline-strong);
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: 1rem;
+  caret-color: var(--color-accent);
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.rel-m__input:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 1px var(--m-hairline-strong), 0 0 0 2px var(--color-accent-soft);
+}
+
+.rel-m__input[aria-invalid="true"] {
+  box-shadow: inset 0 0 0 1px var(--color-error);
+}
+
+.rel-m__input:disabled {
+  opacity: 0.6;
+}
+
+.rel-m__select {
+  position: relative;
+  display: block;
+}
+
+.rel-m__select .rel-m__input {
+  padding-inline-end: 2.5rem;
+  text-overflow: ellipsis;
+}
+
+.rel-m__select svg {
+  position: absolute;
+  top: 50%;
+  right: var(--m-space-3);
+  width: 1rem;
+  height: 1rem;
+  color: var(--color-text-tertiary);
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.rel-m__error {
+  margin: 0;
+  color: var(--color-error);
+  font-size: var(--m-font-label);
+  line-height: var(--m-leading-body);
+}

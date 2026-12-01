@@ -1,0 +1,529 @@
+.dashboard-content > .dashboard-home.dh-m {
+  gap: 2.5rem;
+}
+
+.dh-m .m-section-header {
+  margin-bottom: var(--m-space-2);
+}
+
+.dh-m__section {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.dh-m__aside {
+  color: var(--color-text-tertiary);
+  font-size: var(--m-font-meta);
+}
+
+.dh-m__hint,
+.dh-m__error {
+  margin: 0;
+  padding-block: var(--m-space-3);
+  color: var(--color-text-secondary);
+  font-size: var(--m-font-label);
+  line-height: var(--m-leading-body);
+}
+
+.dh-m__error {
+  color: var(--color-error);
+}
+
+.dh-m .money {
+  animation: dh-m-reveal 360ms var(--m-ease) both;
+}
+
+@keyframes dh-m-reveal {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+}
+
+.dh-m__hero {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding-top: var(--m-space-1);
+}
+
+.dh-m__greeting-row {
+  display: flex;
+  align-items: center;
+  gap: var(--m-space-1) var(--m-space-3);
+  margin-bottom: var(--m-space-3);
+}
+
+.dh-m__greeting-row .dh-m__greeting {
+  flex: 1;
+}
+
+.dh-m__status {
+  margin: calc(-1 * var(--m-space-2)) 0 var(--m-space-3);
+  min-width: 0;
+}
+
+.dh-m__status:empty {
+  display: none;
+}
+
+.dh-m__status .bank-sync-status {
+  white-space: normal;
+}
+
+.dh-m__greeting {
+  margin: 0;
+  min-width: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--m-font-body);
+  font-weight: 500;
+  line-height: var(--m-leading-snug);
+  overflow-wrap: anywhere;
+}
+
+.dh-m__balance .value-block__label {
+  margin-top: var(--m-space-1);
+}
+
+.dh-m__balance:not(.dh-m__balance--card) .value-block__label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.dh-m__balance .value-block__value {
+  margin-top: var(--m-space-1);
+}
+
+.dh-m__balance .value-block__meta {
+  margin-top: var(--m-space-2);
+}
+
+.dh-m__notes {
+  display: grid;
+  gap: var(--m-space-2);
+  margin-top: calc(-1 * var(--m-space-5));
+}
+
+.dh-m__notes .dashboard-home__account-hint {
+  max-width: none;
+  color: var(--color-text-tertiary);
+  font-size: var(--m-font-meta);
+  line-height: var(--m-leading-body);
+}
+
+.dh-m__month {
+  padding: var(--m-space-5);
+}
+
+.dh-m__flows {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--m-space-4);
+}
+
+.dh-m__result {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--m-space-4);
+  margin-top: var(--m-space-5);
+  padding-top: var(--m-space-4);
+  border-top: 1px solid var(--m-hairline);
+}
+
+.dh-m__result .value-block {
+  flex: 1;
+  width: auto;
+}
+
+.dh-m__spent {
+  flex-shrink: 0;
+  margin: 0;
+  text-align: end;
+}
+
+.dh-m__spent dt {
+  color: var(--color-text-secondary);
+  font-size: var(--m-font-meta);
+  line-height: var(--m-leading-body);
+}
+
+.dh-m__spent dd {
+  margin: var(--m-space-1) 0 0;
+  color: var(--color-text-primary);
+  font-size: var(--m-font-body);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  line-height: var(--m-leading-snug);
+}
+
+.dh-m__spent .dh-m__spent-value--negative {
+  color: var(--color-negative);
+}
+
+.dh-trend {
+  display: flex;
+  flex-direction: column;
+  gap: var(--m-space-4);
+}
+
+.dh-trend__reading {
+  display: grid;
+  grid-template-columns: auto repeat(2, minmax(0, 1fr));
+  align-items: end;
+  gap: var(--m-space-4);
+  margin: 0;
+}
+
+.dh-trend__month dd {
+  min-width: 3.5rem;
+  margin: 0;
+  color: var(--color-text-primary);
+  font-size: var(--m-font-label);
+  font-weight: 600;
+  line-height: var(--m-leading-snug);
+}
+
+.dh-trend__figure {
+  min-width: 0;
+}
+
+.dh-trend__figure dt {
+  display: flex;
+  align-items: center;
+  gap: var(--m-space-2);
+  color: var(--color-text-secondary);
+  font-size: var(--m-font-meta);
+  line-height: var(--m-leading-body);
+}
+
+.dh-trend__figure dd {
+  margin: var(--m-space-1) 0 0;
+}
+
+.dh-trend__key {
+  width: 0.875rem;
+  height: 0;
+  border-top: 2px solid;
+}
+
+.dh-trend__key--income {
+  border-color: var(--color-income);
+}
+
+.dh-trend__key--expense {
+  border-color: var(--color-expense);
+  border-top-style: dashed;
+}
+
+.dh-trend__plot {
+  position: relative;
+  height: calc(132px + 2.25rem);
+}
+
+.dh-trend__svg {
+  display: block;
+  overflow: visible;
+}
+
+.dh-trend__baseline,
+.dh-trend__cursor line {
+  stroke: var(--m-hairline-strong);
+  stroke-width: 1;
+}
+
+.dh-trend__cursor,
+.dh-trend__point {
+  transition: transform 280ms var(--m-ease);
+}
+
+.dh-trend__line {
+  fill: none;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.dh-trend__line--income {
+  stroke: var(--color-income);
+}
+
+.dh-trend__line--expense {
+  stroke: var(--color-expense);
+  stroke-dasharray: 5 5;
+}
+
+.dh-trend__dot {
+  stroke: var(--color-bg);
+  stroke-width: 2.5;
+}
+
+.dh-trend__dot--income {
+  fill: var(--color-income);
+}
+
+.dh-trend__dot--expense {
+  fill: var(--color-expense);
+}
+
+.dh-trend__columns {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: repeat(var(--trend-count), minmax(0, 1fr));
+}
+
+.dh-trend__column {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--m-radius-control);
+  background: none;
+  font: inherit;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.dh-trend__column:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: -2px;
+}
+
+.dh-trend__label {
+  display: flex;
+  align-items: center;
+  min-height: 2.25rem;
+  color: var(--color-text-tertiary);
+  font-size: var(--m-font-meta);
+  transition: color var(--m-duration-fast) ease;
+}
+
+.dh-trend__column[aria-pressed="true"] .dh-trend__label {
+  color: var(--color-text-primary);
+  font-weight: 500;
+}
+
+.dh-trend__column:active .dh-trend__label {
+  color: var(--color-text-secondary);
+}
+
+.dh-m__categories-body {
+  padding: var(--m-space-5);
+}
+
+.dh-m__categories-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--m-space-4);
+}
+
+.dh-m__categories-head .value-block {
+  flex: 1;
+  width: auto;
+}
+
+.dh-m__categories-head .category-donut {
+  flex-shrink: 0;
+  flex-direction: row;
+  gap: 0;
+}
+
+.dh-cats {
+  margin: var(--m-space-4) 0 0;
+  padding: var(--m-space-2) 0 0;
+  border-top: 1px solid var(--m-hairline);
+  list-style: none;
+}
+
+.dh-cats__row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  column-gap: var(--m-space-3);
+  width: 100%;
+  min-height: var(--m-touch);
+  padding: var(--m-space-2) 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+}
+
+.dh-cats__row--interactive {
+  position: relative;
+  isolation: isolate;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.dh-cats__row--interactive::before {
+  content: "";
+  position: absolute;
+  inset: 0 calc(-1 * var(--m-space-2));
+  z-index: -1;
+  border-radius: var(--m-radius-control);
+  background-color: var(--m-surface-3);
+  opacity: 0;
+  transition: opacity var(--m-duration-fast) ease;
+}
+
+.dh-cats__row--interactive:active::before {
+  opacity: 1;
+}
+
+.dh-cats__row--interactive:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+  border-radius: var(--m-radius-control);
+}
+
+.dh-cats__dot {
+  width: 0.625rem;
+  height: 0.625rem;
+  border-radius: 3px;
+}
+
+.dh-cats__name {
+  overflow: hidden;
+  color: var(--color-text-primary);
+  font-size: var(--m-font-label);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dh-cats__percent {
+  color: var(--color-text-tertiary);
+  font-size: var(--m-font-meta);
+  font-variant-numeric: tabular-nums;
+}
+
+.dh-cats .dh-cats__value {
+  min-width: 5.5rem;
+  justify-content: flex-end;
+  font-size: var(--m-font-label);
+}
+
+.dh-m__card .credit-card-visual {
+  gap: var(--m-space-5);
+}
+
+.dh-m__card .credit-card-visual__face {
+  width: 100%;
+  max-width: none;
+  margin-top: var(--m-space-1);
+  -webkit-tap-highlight-color: transparent;
+}
+
+.dh-m__card .credit-card-visual__face--interactive:active .card-face {
+  transform: scale(0.985);
+}
+
+.dh-m__card .card-presentation__meta {
+  display: none;
+}
+
+.dh-m__card .credit-card-visual__stats {
+  gap: var(--m-space-4);
+}
+
+.dh-m__card .credit-card-visual__key {
+  align-items: end;
+  gap: var(--m-space-2) var(--m-space-4);
+}
+
+.dh-m__card .credit-card-visual__stat-label {
+  color: var(--color-text-secondary);
+  font-size: var(--m-font-meta);
+}
+
+.dh-m__card .credit-card-visual__key .credit-card-visual__stat:first-child .credit-card-visual__stat-value {
+  font-size: var(--m-font-value);
+  letter-spacing: -0.015em;
+}
+
+.dh-m__card .credit-card-visual__key .credit-card-visual__stat:nth-child(2) {
+  align-items: flex-end;
+  text-align: end;
+}
+
+.dh-m__card .credit-card-visual__key .credit-card-visual__stat:nth-child(2) .credit-card-visual__stat-value {
+  font-size: var(--m-font-body);
+  font-weight: 500;
+  line-height: var(--m-leading-snug);
+}
+
+.dh-m__card .credit-card-visual__stat-note {
+  margin-top: 0;
+  color: var(--color-text-tertiary);
+  font-size: var(--m-font-meta);
+}
+
+.dh-m__card .credit-card-visual__limit {
+  gap: var(--m-space-2);
+  padding-block: var(--m-space-4) 0;
+  border-block: 0;
+  border-top: 1px solid var(--m-hairline);
+}
+
+.dh-m__card .credit-card-visual__limit .credit-card-visual__stat {
+  flex-direction: row;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--m-space-4);
+  margin: 0;
+}
+
+.dh-m__card .credit-card-visual__limit .credit-card-visual__stat-value {
+  font-size: var(--m-font-body);
+  font-weight: 500;
+}
+
+.dh-m__card .credit-card-visual__limit-labels,
+.dh-m__card .credit-card-visual__over {
+  font-size: var(--m-font-meta);
+}
+
+.dh-m__card .credit-card-visual__limit-labels {
+  color: var(--color-text-tertiary);
+}
+
+.dh-m__card-recent {
+  margin-top: var(--m-space-6);
+}
+
+.dh-m__amounts {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  color: var(--color-text-primary);
+  font-size: var(--m-font-body);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  line-height: var(--m-leading-snug);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dh-m .money {
+    animation: none;
+  }
+
+  .dh-trend__cursor,
+  .dh-trend__point,
+  .dh-cats__row--interactive::before {
+    transition: none;
+  }
+
+  .dh-m__card .credit-card-visual__face--interactive:active .card-face {
+    transform: none;
+  }
+}

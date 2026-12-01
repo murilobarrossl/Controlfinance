@@ -16,6 +16,8 @@ import useRegistryData, { useDebounced } from "./useRegistryData.js";
 import { useAccount } from "../../../context/AccountContext.jsx";
 import useBankSync from "../../../hooks/useBankSync.js";
 import BankSyncStatus from "../../../components/dashboard/BankSyncStatus/BankSyncStatus.jsx";
+import usePhoneLayout from "../../../hooks/usePhoneLayout.js";
+import FolhaPagamentoMobile from "./FolhaPagamentoMobile.jsx";
 import "./RegistryList.css";
 
 const PAGE_SIZE = 25;
@@ -33,6 +35,7 @@ const PAYMENT_FILTERS = [
 
 export default function FolhaPagamento() {
   const navigate = useNavigate();
+  const phone = usePhoneLayout();
   const [searchInput, setSearchInput] = useState("");
   const search = useDebounced(searchInput.trim(), 350);
   const [status, setStatus] = useState("Active");
@@ -65,6 +68,43 @@ export default function FolhaPagamento() {
     setFormOpen(false);
     setRefreshKey((k) => k + 1);
     navigate(`/dashboard/folha-de-pagamento/${saved.id}`);
+  }
+
+  if (phone) {
+    return (
+      <>
+        <FolhaPagamentoMobile
+          title="Folha de pagamento"
+          onRegister={() => setFormOpen(true)}
+          summary={summary}
+          summaryError={summaryError}
+          searchInput={searchInput}
+          onSearchInput={setSearchInput}
+          status={status}
+          statusOptions={STATUS_FILTERS}
+          onStatusChange={setStatus}
+          payment={paymentFilter}
+          paymentOptions={paymentFilters}
+          onPaymentChange={setPayment}
+          department={department}
+          departments={departments}
+          onDepartmentChange={setDepartment}
+          hasRecords={hasRecords}
+          noEmployeesAtAll={noEmployeesAtAll}
+          listError={listError}
+          shown={shown}
+          loaded={loaded}
+          refreshing={refreshing}
+          items={items}
+          totalCount={totalCount}
+          totalPages={totalPages}
+          page={page}
+          onPage={setPage}
+          bankPending={bankPending}
+        />
+        {formOpen && <EmployeeFormDialog onClose={() => setFormOpen(false)} onSaved={handleSaved} />}
+      </>
+    );
   }
 
   return (
@@ -136,7 +176,7 @@ export default function FolhaPagamento() {
               <p className="registry__error">{listError}</p>
             ) : (
               <div className="registry__table-wrap">
-                <table className={`biz-table registry__table${refreshing ? " registry__table--refreshing" : ""}`} aria-busy={!loaded}>
+                <table className={`biz-table registry__table registry__table--employees${refreshing ? " registry__table--refreshing" : ""}`} aria-busy={!loaded}>
                   <thead>
                     <tr>
                       <th scope="col">Nome</th>
